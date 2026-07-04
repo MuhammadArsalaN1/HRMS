@@ -1,0 +1,820 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // HELPER FUNCTIONS - DEFENSIVE & NULL-SAFE
+    // ═══════════════════════════════════════════════════════════════════════
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Safe user data retrieval - returns empty map if document doesn't exist
+    function getUserData(uid) {
+      let docData = get(/databases/$(database)/documents/users/$(uid)).data;
+      return docData != null ? docData : {};
+    }
+
+    // Safe role getter - defaults to 'Employee' if field missing or doc missing
+    function getUserRole(uid) {
+      return getUserData(uid).get('role', 'Employee');
+    }
+
+    // Safe approval getter - defaults to 'approved' if field missing
+    // This is CRITICAL for signup: new users don't have the field yet
+    function isApproved(uid) {
+      return getUserData(uid).get('approvalStatus', 'approved') == 'approved';
+    }
+
+    function isAdmin(uid) {
+      return getUserRole(uid) == 'Admin';
+    }
+
+    function isManager(uid) {
+      return getUserRole(uid) == 'Manager';
+    }
+
+    function isTeamLead(uid) {
+      return getUserRole(uid) == 'Team Lead';
+    }
+
+    function isManagerOrAbove(uid) {
+      let role = getUserRole(uid);
+      return role == 'Admin' || role == 'Manager';
+    }
+
+    function isTeamLeadOrAbove(uid) {
+      let role = getUserRole(uid);
+      return role == 'Admin' || role == 'Manager' || role == 'Team Lead';
+    }
+
+    function isOwner(uid) {
+      return request.auth.uid == uid;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // CRITICAL FIX: SIGNUP BOOTSTRAP
+    // Allow user to create/write their own initial user document during signup
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /users/{uid} {
+      // BOOTSTRAP: Allow user to CREATE their own initial document (signup)
+      // No approval check here — document doesn't exist yet
+      allow create: if isAuthenticated() &&
+        request.auth.uid == uid &&
+        request.resource.data.email != null &&
+        request.resource.data.fullName != null;
+
+      // After creation, protect reads/writes with approval checks
+      allow read: if isAuthenticated() && (
+        isOwner(uid) ||
+        isApproved(request.auth.uid) && (
+          isAdmin(request.auth.uid) ||
+          isManager(request.auth.uid) ||
+          isTeamLead(request.auth.uid)
+        )
+      );
+
+      // OWNER: Can update own profile (name, phone, etc.) but NOT sensitive fields
+      allow update: if isOwner(uid) &&
+        !request.resource.data.role.exists() &&
+        !request.resource.data.approvalStatus.exists() &&
+        !request.resource.data.email.exists() &&
+        !request.resource.data.employeeId.exists();
+
+      // ADMIN: Full write access (approval, role changes, etc.)
+      allow write: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
+
+      // ALLOW DELETE: Only admin-initiated soft deletes (via update to status: 'Deleted')
+      allow delete: if false;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // EMPLOYEE COUNTER
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /employeeCounter/{document=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && isApproved(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PROJECT COUNTER
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /projectCounter/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // DEPARTMENTS COLLECTION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /departments/{deptId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ROLES & PERMISSIONS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /roles/{roleId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /permissions/{permId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ATTENDANCE COLLECTION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /attendance/{attId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        isManager(request.auth.uid) ||
+        isTeamLead(request.auth.uid) ||
+        (resource != null && request.auth.uid == resource.data.uid) ||
+        (resource == null && attId.matches(request.auth.uid + '_.*'))
+      );
+      allow create, update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == request.resource.data.uid;
+      allow create, update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // TASKS COLLECTION - PROFESSIONAL WORKFLOW
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /tasks/{taskId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isManagerOrAbove(request.auth.uid) ||
+        isTeamLeadOrAbove(request.auth.uid) ||
+        request.auth.uid == resource.data.assignedTo ||
+        request.auth.uid == resource.data.assignedBy
+      );
+
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isTeamLeadOrAbove(request.auth.uid) &&
+        request.resource.data.projectNumber != null &&
+        request.resource.data.status == 'Todo';
+
+      allow update: if isAuthenticated() && isApproved(request.auth.uid) && (
+        // MANAGER/ADMIN WORKFLOW
+        (isManagerOrAbove(request.auth.uid) && (
+           // Manager approves submitted task: Submitted → Completed
+           (resource.data.status == 'Submitted' &&
+            request.resource.data.status == 'Completed' &&
+            request.resource.data.approvedAt != null &&
+            request.resource.data.completedAt != null &&
+            request.resource.data.managerCommentsBy != null &&
+            request.resource.data.updatedAt != null) ||
+
+           // Manager requests revision: Submitted → Returned
+           (resource.data.status == 'Submitted' &&
+            request.resource.data.status == 'Returned' &&
+            request.resource.data.returnedAt != null &&
+            request.resource.data.managerComments != null &&
+            request.resource.data.managerCommentsAt != null &&
+            request.resource.data.managerCommentsBy != null &&
+            request.resource.data.updatedAt != null) ||
+
+           // Manager cancels task: Any → Cancelled
+           (request.resource.data.status == 'Cancelled' &&
+            request.resource.data.cancelledAt != null &&
+            request.resource.data.cancelledBy != null &&
+            request.resource.data.cancelReason != null &&
+            request.resource.data.updatedAt != null) ||
+
+           // Manager reassigns task: Any → Reassigned/Todo
+           (request.resource.data.status == 'Reassigned' &&
+            request.resource.data.reassignedAt != null &&
+            request.resource.data.reassignedBy != null &&
+            request.resource.data.assignedTo != resource.data.assignedTo &&
+            request.resource.data.updatedAt != null) ||
+
+           // Manager reassigns and resets to Todo: Submitted/InProgress → Todo
+           (request.resource.data.status == 'Todo' &&
+            request.resource.data.assignedTo != resource.data.assignedTo &&
+            request.resource.data.updatedAt != null) ||
+
+           // Manager edits task details: Todo/InProgress only
+           ((resource.data.status == 'Todo' || resource.data.status == 'InProgress') &&
+            request.resource.data.status == resource.data.status &&
+            request.resource.data.updatedAt != null) ||
+
+           // Fallback: Allow any other update from managers/admins
+           true
+        )) ||
+        // EMPLOYEE WORKFLOW - Limited to assigned tasks only
+        (request.auth.uid == resource.data.assignedTo && (
+           // EMPLOYEE: Start task (Todo → InProgress)
+           (resource.data.status == 'Todo' &&
+            request.resource.data.status == 'InProgress' &&
+            request.resource.data.startedAt != null &&
+            request.resource.data.updatedAt != null) ||
+
+           // EMPLOYEE: Update progress (InProgress - no status change)
+           (resource.data.status == 'InProgress' &&
+            request.resource.data.status == 'InProgress' &&
+            request.resource.data.progress >= 0 &&
+            request.resource.data.progress <= 100 &&
+            request.resource.data.updatedAt != null) ||
+
+           // EMPLOYEE: Submit task (InProgress → Submitted with details)
+           (resource.data.status == 'InProgress' &&
+            request.resource.data.status == 'Submitted' &&
+            request.resource.data.submittedAt != null &&
+            request.resource.data.submittedBy != null &&
+            request.resource.data.submissionDetails != null &&
+            request.resource.data.progress == 100 &&
+            request.resource.data.updatedAt != null) ||
+
+           // EMPLOYEE: Resubmit after revision (Returned → Submitted with new details)
+           (resource.data.status == 'Returned' &&
+            request.resource.data.status == 'Submitted' &&
+            request.resource.data.submittedAt != null &&
+            request.resource.data.submittedBy != null &&
+            request.resource.data.submissionDetails != null &&
+            request.resource.data.progress == 100 &&
+            request.resource.data.updatedAt != null)
+        ))
+      );
+
+      allow delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+    }
+
+    match /tasks/{taskId}/comments/{commentId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() && isApproved(request.auth.uid);
+      allow update, delete: if isAuthenticated() && request.auth.uid == resource.data.authorId;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // TASK FILTERS & SEARCH
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /taskFilters/{userId} {
+      allow read, write: if isAuthenticated() && isApproved(request.auth.uid) && request.auth.uid == userId;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // TASK ANALYTICS & DASHBOARDS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /taskAnalytics/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && isTeamLeadOrAbove(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /dashboards/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isManagerOrAbove(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // BULK ACTIONS & WORKFLOWS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /bulkActions/{actionId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isManagerOrAbove(request.auth.uid) ||
+        request.auth.uid == resource.data.initiatedBy
+      );
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid) &&
+        request.resource.data.initiatedBy == request.auth.uid &&
+        request.resource.data.initiatedAt != null;
+      allow update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // COMMENTS & COLLABORATION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /tasks/{taskId}/discussions/{discussionId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.createdAt != null;
+      allow update, delete: if isAuthenticated() &&
+        request.auth.uid == resource.data.authorId;
+    }
+
+    match /tasks/{taskId}/discussions/{discussionId}/replies/{replyId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.resource.data.authorId == request.auth.uid;
+      allow update, delete: if isAuthenticated() &&
+        request.auth.uid == resource.data.authorId;
+    }
+
+    match /tasks/{taskId}/attachments/{attachId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.resource.data.uploadedBy == request.auth.uid;
+      allow delete: if isAuthenticated() &&
+        (request.auth.uid == resource.data.uploadedBy || isManagerOrAbove(request.auth.uid));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // NOTIFICATIONS & REMINDERS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /notificationPreferences/{userId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && request.auth.uid == userId;
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && request.auth.uid == userId;
+    }
+
+    match /reminders/{reminderId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isManagerOrAbove(request.auth.uid) ||
+        request.auth.uid == resource.data.userId
+      );
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() &&
+        request.auth.uid == resource.data.userId;
+    }
+
+    match /taskNotifications/{notifId} {
+      allow read, update: if isAuthenticated() && isApproved(request.auth.uid) && (
+        request.auth.uid == resource.data.uid ||
+        isAdmin(request.auth.uid)
+      );
+      allow create: if isAuthenticated() && isApproved(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // TIME TRACKING
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /taskTimeLogs/{logId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isManagerOrAbove(request.auth.uid) ||
+        isTeamLeadOrAbove(request.auth.uid) ||
+        request.auth.uid == resource.data.userId
+      );
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.createdAt != null;
+      allow update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == resource.data.userId &&
+        resource.data.endedAt == null;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // TASK DEPENDENCIES & WORKFLOWS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /taskDependencies/{depId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create, update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+      allow delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+    }
+
+    match /workflowStages/{stageId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // REPORTING
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /reports/{reportId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        isManager(request.auth.uid) ||
+        isTeamLead(request.auth.uid)
+      );
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+      allow update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+    }
+
+    match /scheduledReports/{schedId} {
+      allow read, write: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // QUALITY ASSURANCE & RATING
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /taskRatings/{ratingId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid) &&
+        request.resource.data.ratedAt != null;
+      allow update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+    }
+
+    match /employeePerformance/{empId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isManagerOrAbove(request.auth.uid) ||
+        request.auth.uid == empId
+      );
+      allow write: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // MOBILE OPTIMIZATION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /mobileDevices/{deviceId} {
+      allow read: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == resource.data.userId;
+      allow write: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == request.resource.data.userId;
+    }
+
+    match /offlineSyncQueue/{userId}/{syncId} {
+      allow read, write: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == userId;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // SECURITY & COMPLIANCE
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /auditLogs/{logId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.userId
+      );
+      allow create: if isAuthenticated() && isApproved(request.auth.uid);
+    }
+
+    match /accessControl/{aclId} {
+      allow read, write: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
+    }
+
+    match /dataPrivacy/{privacyId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PERFORMANCE OPTIMIZATION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /taskCache/{cacheId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /performanceMetrics/{metricId} {
+      allow read: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // GAMIFICATION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /achievements/{achievementId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /leaderboards/{boardId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /userBadges/{userId}/{badgeId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /points/{userId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isManagerOrAbove(request.auth.uid) ||
+        request.auth.uid == userId
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // WORK LOGS COLLECTION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /workLogs/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        isManagerOrAbove(request.auth.uid) ||
+        request.auth.uid == resource.data.uid
+      );
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == request.resource.data.uid;
+      allow update: if isAuthenticated() && isApproved(request.auth.uid) && (
+        (request.auth.uid == resource.data.uid && resource.data.status == 'Pending') ||
+        isManagerOrAbove(request.auth.uid)
+      );
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // LEAVE REQUESTS COLLECTION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /leaveRequests/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        isManagerOrAbove(request.auth.uid) ||
+        request.auth.uid == resource.data.uid
+      );
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == request.resource.data.uid;
+      allow update: if isAuthenticated() && isApproved(request.auth.uid) && (
+        (request.auth.uid == resource.data.uid && (resource.data.status == 'Pending' || resource.data.status == 'AlternateSuggested')) ||
+        isManagerOrAbove(request.auth.uid)
+      );
+    }
+
+    match /leaveQuotas/{uid} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == uid
+      );
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // SALARIES COLLECTION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /salaries/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.uid
+      );
+      allow update: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PAYSLIPS COLLECTION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /payslips/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.uid
+      );
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /salaryIncrements/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.uid
+      );
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PROFESSIONAL SALARY SLIPS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /salarySlips/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.uid
+      );
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /salarySlipVersions/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.uid
+      );
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /payrollCounters/{document=**} {
+      allow read, write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /payslipVerifications/{document=**} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // SHIFTS COLLECTION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /shifts/{shiftId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isManagerOrAbove(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // COMPANY SETTINGS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /companySettings/{docId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /holidays/{docId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ANNOUNCEMENTS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /announcements/{annId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create, update, delete: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // MEETINGS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /meetings/{meetId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create, update: if isAuthenticated() && isApproved(request.auth.uid) && isManagerOrAbove(request.auth.uid);
+      allow delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        (isAdmin(request.auth.uid) || request.auth.uid == resource.data.createdBy);
+    }
+
+    match /meetings/{meetId}/notes/{noteId} {
+      allow read, write: if isAuthenticated() && isApproved(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PERFORMANCE REVIEWS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /performance/{perfId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.employeeId ||
+        request.auth.uid == resource.data.reviewerId
+      );
+      allow create, update: if isAuthenticated() && isApproved(request.auth.uid) && isTeamLeadOrAbove(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // RECRUITMENT
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /candidates/{candId} {
+      allow read, write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /candidates/{candId}/interviews/{intId} {
+      allow read, write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /offerLetters/{offerId} {
+      allow read: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        (isAdmin(request.auth.uid) || request.auth.uid == resource.data.candidateId);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ASSETS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /assets/{assetId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /assetAssignments/{assignId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        isManager(request.auth.uid) ||
+        request.auth.uid == resource.data.employeeId
+      );
+      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isManagerOrAbove(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // JIRA INTEGRATION
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /jiraIntegration/{docId} {
+      allow read, write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    match /jiraSyncLogs/{logId} {
+      allow read, write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // CHAT & MESSAGING
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /chatRooms/{roomId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() && isApproved(request.auth.uid);
+      allow update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        (request.auth.uid == resource.data.createdBy || isAdmin(request.auth.uid));
+    }
+
+    match /chatRooms/{roomId}/messages/{msgId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == request.resource.data.senderId;
+      allow update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        (request.auth.uid == resource.data.senderId || isAdmin(request.auth.uid));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // NOTIFICATIONS
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /notifications/{uid}/{notId} {
+      allow read, write: if isAuthenticated() && (request.auth.uid == uid || isAdmin(request.auth.uid));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // LEAD MANAGEMENT
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /leads/{leadId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.assignedTo
+      );
+      allow create, delete: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+      allow update: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.assignedTo
+      );
+    }
+
+    match /leadActivities/{activityId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+      allow create: if isAuthenticated() && isApproved(request.auth.uid);
+      allow update, delete: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // DEFAULT: DENY ALL
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
