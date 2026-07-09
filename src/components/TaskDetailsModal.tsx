@@ -72,32 +72,44 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   };
 
   const handleSave = async () => {
-    if (!currentUser?.uid) return;
+    if (!currentUser?.uid) {
+      setError('User not authenticated. Please refresh and try again.');
+      return;
+    }
     try {
       setIsSaving(true);
       setError(null);
+      console.log('Saving task:', { taskId: task.id, editData, currentUserId: currentUser.uid });
       await editTask(task.id, editData, currentUser.uid);
+      console.log('Task saved successfully');
       setIsEditMode(false);
       onTaskUpdated?.();
     } catch (err: any) {
-      setError(err.message || 'Failed to update task');
+      console.error('Error saving task:', err);
+      setError(err.message || 'Failed to update task. Check browser console for details.');
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!currentUser?.uid) return;
+    if (!currentUser?.uid) {
+      setError('User not authenticated. Please refresh and try again.');
+      return;
+    }
     if (!window.confirm('Are you sure you want to delete this task? This action cannot be undone.')) return;
 
     try {
       setIsSaving(true);
       setError(null);
+      console.log('Deleting task:', { taskId: task.id, currentUserId: currentUser.uid });
       await deleteTask(task.id, currentUser.uid);
+      console.log('Task deleted successfully');
       onTaskUpdated?.();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to delete task');
+      console.error('Error deleting task:', err);
+      setError(err.message || 'Failed to delete task. Check browser console for details.');
     } finally {
       setIsSaving(false);
     }
