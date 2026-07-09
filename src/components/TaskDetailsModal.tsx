@@ -27,19 +27,19 @@ interface TaskDetailsModalProps {
   open: boolean;
   task: Task | null;
   onClose: () => void;
-  employees: User[];
+  allUsers: User[];
 }
 
 const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   open,
   task,
   onClose,
-  employees,
+  allUsers,
 }) => {
   if (!task) return null;
 
-  const getEmployeeName = (uid: string) =>
-    employees.find((e) => e.uid === uid)?.fullName || uid;
+  const getUserName = (uid: string) =>
+    allUsers.find((u) => u.uid === uid)?.fullName || uid;
 
   const formatDate = (dateStr: string) => {
     try {
@@ -318,7 +318,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                           Assigned To
                         </Typography>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {getEmployeeName(task.assignedTo)}
+                          {getUserName(task.assignedTo)}
                         </Typography>
                       </Box>
                     </Grid>
@@ -330,7 +330,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                           Assigned By
                         </Typography>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {getEmployeeName(task.assignedBy)}
+                          {getUserName(task.assignedBy)}
                         </Typography>
                       </Box>
                     </Grid>

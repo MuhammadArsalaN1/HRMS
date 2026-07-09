@@ -2025,7 +2025,7 @@ const TaskManagementHub: React.FC = () => {
         open={openTaskDetailsModal}
         task={taskDetailsSelected}
         onClose={() => setOpenTaskDetailsModal(false)}
-        employees={employees}
+        allUsers={allUsers}
       />
 
       {/* TIME LOG MODAL (PHASE 6) */}
