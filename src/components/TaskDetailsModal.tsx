@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -19,15 +19,22 @@ import {
   TableHead,
   TableRow,
   Tooltip,
+  TextField,
+  MenuItem,
+  CircularProgress,
+  Alert,
 } from '@mui/material';
 import { Task, User } from '@/types';
-import { OpenInNew as OpenNewIcon } from '@mui/icons-material';
+import { OpenInNew as OpenNewIcon, Edit as EditIcon, Delete as DeleteIcon, Save as SaveIcon } from '@mui/icons-material';
+import { editTask, deleteTask } from '@/services/taskService';
 
 interface TaskDetailsModalProps {
   open: boolean;
   task: Task | null;
   onClose: () => void;
   allUsers: User[];
+  currentUser?: User | null;
+  onTaskUpdated?: () => void;
 }
 
 const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
@@ -35,11 +42,66 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   task,
   onClose,
   allUsers,
+  currentUser,
+  onTaskUpdated,
 }) => {
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [editData, setEditData] = useState<Partial<Task>>({});
+
   if (!task) return null;
+
+  const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Manager' || currentUser?.role === 'Team Lead';
 
   const getUserName = (uid: string) =>
     allUsers.find((u) => u.uid === uid)?.fullName || uid;
+
+  const handleEditClick = () => {
+    setEditData({
+      title: task.title,
+      description: task.description,
+      priority: task.priority,
+      dueDate: task.dueDate,
+      project: task.project,
+      projectName: task.projectName,
+      estimatedHours: task.estimatedHours,
+    });
+    setError(null);
+    setIsEditMode(true);
+  };
+
+  const handleSave = async () => {
+    if (!currentUser?.uid) return;
+    try {
+      setIsSaving(true);
+      setError(null);
+      await editTask(task.id, editData, currentUser.uid);
+      setIsEditMode(false);
+      onTaskUpdated?.();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update task');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!currentUser?.uid) return;
+    if (!window.confirm('Are you sure you want to delete this task? This action cannot be undone.')) return;
+
+    try {
+      setIsSaving(true);
+      setError(null);
+      await deleteTask(task.id, currentUser.uid);
+      onTaskUpdated?.();
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete task');
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const formatDate = (dateStr: string) => {
     try {
@@ -72,17 +134,114 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle sx={{ fontWeight: 700, bgcolor: '#f5f5f5', display: 'flex', gap: 1, alignItems: 'center' }}>
-        <Typography variant="h6" sx={{ fontWeight: 700 }}>
-          {task.projectNumber}
-        </Typography>
-        <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
-        <Typography variant="h6" sx={{ fontWeight: 700, flex: 1 }}>
-          {task.title}
-        </Typography>
+      <DialogTitle sx={{ fontWeight: 700, bgcolor: '#f5f5f5', display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between' }}>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flex: 1 }}>
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>
+            {task.projectNumber}
+          </Typography>
+          <Divider orientation="vertical" flexItem sx={{ mx: 1 }} />
+          <Typography variant="h6" sx={{ fontWeight: 700, flex: 1 }}>
+            {task.title}
+          </Typography>
+        </Box>
+        {isAdmin && !isEditMode && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Tooltip title="Edit task details">
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<EditIcon />}
+                onClick={handleEditClick}
+              >
+                Edit
+              </Button>
+            </Tooltip>
+            <Tooltip title="Delete task permanently">
+              <Button
+                size="small"
+                variant="outlined"
+                color="error"
+                startIcon={<DeleteIcon />}
+                onClick={handleDelete}
+                disabled={isSaving}
+              >
+                Delete
+              </Button>
+            </Tooltip>
+          </Box>
+        )}
       </DialogTitle>
 
       <DialogContent sx={{ mt: 2 }}>
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+
+        {isEditMode && (
+          <Card sx={{ p: 2, bgcolor: '#f9f9f9', mb: 2, border: '2px solid #2196F3' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 2 }}>
+              ✏️ Edit Task Details
+            </Typography>
+            <Stack spacing={2}>
+              <TextField
+                label="Title"
+                value={editData.title || ''}
+                onChange={(e) => setEditData({ ...editData, title: e.target.value })}
+                fullWidth
+                disabled={isSaving}
+              />
+              <TextField
+                label="Description"
+                value={editData.description || ''}
+                onChange={(e) => setEditData({ ...editData, description: e.target.value })}
+                fullWidth
+                multiline
+                rows={3}
+                disabled={isSaving}
+              />
+              <TextField
+                label="Priority"
+                select
+                value={editData.priority || 'Medium'}
+                onChange={(e) => setEditData({ ...editData, priority: e.target.value as any })}
+                fullWidth
+                disabled={isSaving}
+              >
+                <MenuItem value="Low">Low</MenuItem>
+                <MenuItem value="Medium">Medium</MenuItem>
+                <MenuItem value="High">High</MenuItem>
+                <MenuItem value="Urgent">Urgent</MenuItem>
+              </TextField>
+              <TextField
+                label="Due Date"
+                type="date"
+                value={editData.dueDate?.split('T')[0] || ''}
+                onChange={(e) => setEditData({ ...editData, dueDate: e.target.value })}
+                fullWidth
+                disabled={isSaving}
+                InputLabelProps={{ shrink: true }}
+              />
+              <TextField
+                label="Project Name"
+                value={editData.projectName || ''}
+                onChange={(e) => setEditData({ ...editData, projectName: e.target.value })}
+                fullWidth
+                disabled={isSaving}
+              />
+              <TextField
+                label="Estimated Hours"
+                type="number"
+                value={editData.estimatedHours || ''}
+                onChange={(e) => setEditData({ ...editData, estimatedHours: Number(e.target.value) || undefined })}
+                fullWidth
+                disabled={isSaving}
+              />
+            </Stack>
+          </Card>
+        )}
+
         <Stack spacing={2.5}>
           {/* Status & Priority */}
           <Box>
@@ -489,9 +648,30 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
       </DialogContent>
 
       <DialogActions sx={{ p: 2, bgcolor: '#f5f5f5' }}>
-        <Button onClick={onClose} variant="contained" size="large">
-          Close
-        </Button>
+        {isEditMode ? (
+          <>
+            <Button
+              onClick={() => setIsEditMode(false)}
+              disabled={isSaving}
+              size="large"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSave}
+              variant="contained"
+              startIcon={isSaving ? <CircularProgress size={20} /> : <SaveIcon />}
+              disabled={isSaving}
+              size="large"
+            >
+              {isSaving ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </>
+        ) : (
+          <Button onClick={onClose} variant="contained" size="large">
+            Close
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

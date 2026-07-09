@@ -2026,6 +2026,12 @@ const TaskManagementHub: React.FC = () => {
         task={taskDetailsSelected}
         onClose={() => setOpenTaskDetailsModal(false)}
         allUsers={allUsers}
+        currentUser={currentUser}
+        onTaskUpdated={() => {
+          // Reload tasks after update
+          setOpenTaskDetailsModal(false);
+          showSnackbar('Task updated successfully!', 'success');
+        }}
       />
 
       {/* TIME LOG MODAL (PHASE 6) */}
