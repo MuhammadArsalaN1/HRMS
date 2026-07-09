@@ -1,0 +1,272 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  Container,
+  Box,
+  Card,
+  Typography,
+  Grid,
+  Button,
+  Chip,
+  CircularProgress,
+  Alert,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  MenuItem,
+  Select,
+  FormControl,
+  InputLabel,
+} from '@mui/material';
+import {
+  Login as ClockInIcon,
+  Logout as ClockOutIcon,
+  FreeBreakfast as BreakIcon,
+  PlayArrow as ResumeIcon,
+} from '@mui/icons-material';
+import { useAuth } from '@/context/AuthContext';
+import {
+  clockIn,
+  clockOut,
+  startBreak,
+  endBreak,
+  getTodayAttendance,
+  getMonthlyAttendance,
+  computeWorkedHours,
+  formatHours,
+} from '@/services/attendanceService';
+import { logAction } from '@/services/auditService';
+import { AttendanceRecord, ShiftType } from '@/types';
+
+const SHIFTS: ShiftType[] = ['Morning', 'Evening', 'Night', 'Flexible'];
+const todayStr = () => new Date().toISOString().split('T')[0];
+const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—');
+
+const statusColor: Record<string, string> = {
+  Present: '#4CAF50',
+  Late: '#FFA726',
+  Absent: '#F44336',
+  'Half Day': '#2196F3',
+};
+
+const Attendance: React.FC = () => {
+  const { firebaseUser } = useAuth();
+  const uid = firebaseUser?.uid || '';
+
+  const [today, setToday] = useState<AttendanceRecord | null>(null);
+  const [history, setHistory] = useState<AttendanceRecord[]>([]);
+  const [shift, setShift] = useState<ShiftType>('Morning');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!uid) return;
+    try {
+      setLoading(true);
+      const now = new Date();
+      const [t, month] = await Promise.all([
+        getTodayAttendance(uid),
+        getMonthlyAttendance(uid, now.getFullYear(), now.getMonth() + 1),
+      ]);
+      setToday(t);
+      setHistory(month);
+      if (t?.shift) setShift(t.shift);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load attendance');
+    } finally {
+      setLoading(false);
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const run = async (fn: () => Promise<void>, action: string) => {
+    try {
+      setBusy(true);
+      setError(null);
+      await fn();
+      await logAction(uid, 'AttendanceEdited', action);
+      await load();
+    } catch (err: any) {
+      setError(err.message || 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onBreak = Boolean(today?.breakStart && !today?.breakEnd);
+  const clockedIn = Boolean(today?.clockIn);
+  const clockedOut = Boolean(today?.clockOut);
+
+  return (
+    <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Typography variant="h4" sx={{ fontWeight: 700, mb: 3 }}>
+        Attendance
+      </Typography>
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      {loading ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', p: 6 }}>
+          <CircularProgress />
+        </Box>
+      ) : (
+        <>
+          {/* Today's card */}
+          <Card sx={{ p: 3, mb: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Today — {todayStr()}
+              </Typography>
+              {today?.status && (
+                <Chip
+                  label={today.status}
+                  sx={{ bgcolor: `${statusColor[today.status]}20`, color: statusColor[today.status], fontWeight: 700 }}
+                />
+              )}
+            </Box>
+
+            <Grid container spacing={2} sx={{ mb: 3 }}>
+              <Grid item xs={6} sm={3}>
+                <Typography variant="caption" color="textSecondary">Clock In</Typography>
+                <Typography variant="h6" sx={{ fontWeight: 700 }}>{fmtTime(today?.clockIn)}</Typography>
+              </Grid>
+              <Grid item xs={6} sm={3}>
+                <Typography variant="caption" color="textSecondary">Clock Out</Typography>
+                <Typography variant="h6" sx={{ fontWeight: 700 }}>{fmtTime(today?.clockOut)}</Typography>
+              </Grid>
+              <Grid item xs={6} sm={3}>
+                <Typography variant="caption" color="textSecondary">Break</Typography>
+                <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                  {today?.breakStart ? `${fmtTime(today.breakStart)}${today.breakEnd ? '–' + fmtTime(today.breakEnd) : ''}` : '—'}
+                </Typography>
+              </Grid>
+              <Grid item xs={6} sm={3}>
+                <Typography variant="caption" color="textSecondary">Worked Hours</Typography>
+                <Typography variant="h6" sx={{ fontWeight: 700, color: '#E91E63' }}>
+                  {formatHours(computeWorkedHours(today))}
+                </Typography>
+              </Grid>
+            </Grid>
+
+            {/* Actions */}
+            {!clockedIn ? (
+              <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+                <FormControl size="small" sx={{ minWidth: 140 }}>
+                  <InputLabel>Shift</InputLabel>
+                  <Select value={shift} label="Shift" onChange={(e) => setShift(e.target.value as ShiftType)}>
+                    {SHIFTS.map((s) => (
+                      <MenuItem key={s} value={s}>{s}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+                <Button
+                  variant="contained"
+                  startIcon={<ClockInIcon />}
+                  disabled={busy}
+                  onClick={() => run(() => clockIn(uid, shift).then(() => {}), `Clock in (${shift})`)}
+                >
+                  Clock In
+                </Button>
+              </Box>
+            ) : clockedOut ? (
+              <Alert severity="success">You have completed your attendance for today.</Alert>
+            ) : (
+              <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                {!onBreak ? (
+                  <Button
+                    variant="outlined"
+                    startIcon={<BreakIcon />}
+                    disabled={busy || Boolean(today?.breakEnd)}
+                    onClick={() => run(() => startBreak(uid, todayStr()), 'Break start')}
+                  >
+                    Start Break
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outlined"
+                    color="secondary"
+                    startIcon={<ResumeIcon />}
+                    disabled={busy}
+                    onClick={() => run(() => endBreak(uid, todayStr()), 'Break end')}
+                  >
+                    End Break
+                  </Button>
+                )}
+                <Button
+                  variant="contained"
+                  color="error"
+                  startIcon={<ClockOutIcon />}
+                  disabled={busy || onBreak}
+                  onClick={() => run(() => clockOut(uid, todayStr()), 'Clock out')}
+                >
+                  Clock Out
+                </Button>
+              </Box>
+            )}
+          </Card>
+
+          {/* History */}
+          <Card>
+            <Box sx={{ p: 2 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                This Month's History
+              </Typography>
+            </Box>
+            <TableContainer>
+              <Table>
+                <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700 }}>Date</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Shift</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Clock In</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Clock Out</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Hours</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {history.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                        No attendance records this month yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    history.map((r) => (
+                      <TableRow key={r.id} hover>
+                        <TableCell>{r.date}</TableCell>
+                        <TableCell>{r.shift}</TableCell>
+                        <TableCell>{fmtTime(r.clockIn)}</TableCell>
+                        <TableCell>{fmtTime(r.clockOut)}</TableCell>
+                        <TableCell>{formatHours(computeWorkedHours(r))}</TableCell>
+                        <TableCell>
+                          <Chip
+                            label={r.status}
+                            size="small"
+                            sx={{ bgcolor: `${statusColor[r.status]}20`, color: statusColor[r.status], fontWeight: 600 }}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Card>
+        </>
+      )}
+    </Container>
+  );
+};
+
+export default Attendance;

@@ -1,0 +1,215 @@
+# HRMS Application - .htaccess Configuration
+# For cPanel/Apache server
+# This file handles routing, compression, caching, and security
+
+# ============================================================================
+# ENABLE REWRITE ENGINE
+# ============================================================================
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # ========================================================================
+  # HTTPS REDIRECT (Force HTTPS)
+  # ========================================================================
+  # Uncomment these lines if you want to force HTTPS
+  # RewriteCond %{HTTPS} off
+  # RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # ========================================================================
+  # REMOVE WWW PREFIX (optional - redirect www to non-www)
+  # ========================================================================
+  # Uncomment if you want to remove www from URLs
+  # RewriteCond %{HTTP_HOST} ^www\.(.*)$ [NC]
+  # RewriteRule ^(.*)$ https://%1%{REQUEST_URI} [L,R=301]
+
+  # ========================================================================
+  # SPA ROUTING - Route all requests to index.html
+  # ========================================================================
+  # This allows React Router to handle all URLs client-side
+
+  # Skip rewriting for actual files and directories that exist
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+
+  # Skip rewriting for .well-known (SSL certificates)
+  RewriteCond %{REQUEST_URI} !^/\.well-known [NC]
+
+  # Route all other requests to index.html
+  RewriteRule ^ index.html [QSA,L]
+
+  # ========================================================================
+  # SECURITY - Protect sensitive files and directories
+  # ========================================================================
+
+  # Block access to .env files
+  RewriteRule ^\.env$ - [F,L]
+
+  # Block access to version control directories
+  RewriteRule "^\.(git|svn)" - [F,L]
+
+  # Block access to node_modules
+  RewriteRule ^node_modules/ - [F,L]
+
+</IfModule>
+
+# ============================================================================
+# COMPRESSION - Enable GZIP compression
+# ============================================================================
+<IfModule mod_deflate.c>
+  # Compress HTML, CSS, JavaScript, Text, XML and fonts
+  AddOutputFilterByType DEFLATE text/plain
+  AddOutputFilterByType DEFLATE text/html
+  AddOutputFilterByType DEFLATE text/xml
+  AddOutputFilterByType DEFLATE text/css
+  AddOutputFilterByType DEFLATE text/javascript
+  AddOutputFilterByType DEFLATE application/xml
+  AddOutputFilterByType DEFLATE application/xhtml+xml
+  AddOutputFilterByType DEFLATE application/rss+xml
+  AddOutputFilterByType DEFLATE application/javascript
+  AddOutputFilterByType DEFLATE application/x-javascript
+  AddOutputFilterByType DEFLATE application/x-font-ttf
+  AddOutputFilterByType DEFLATE application/x-font-otf
+  AddOutputFilterByType DEFLATE font/truetype
+  AddOutputFilterByType DEFLATE font/opentype
+  AddOutputFilterByType DEFLATE image/svg+xml
+
+  # Prevent double encoding
+  DeflateFilterNote Input input_info
+  DeflateFilterNote Output output_info
+  DeflateFilterNote Ratio ratio_info
+  LogFormat "%'i'B -> %'o'B (%{ratio_info}n%%)" deflate_log
+  CustomLog /dev/null deflate_log
+</IfModule>
+
+# ============================================================================
+# CACHING - Browser caching for static assets
+# ============================================================================
+<IfModule mod_expires.c>
+  ExpiresActive On
+
+  # Default expiration (no cache)
+  ExpiresDefault "access plus 1 month"
+
+  # HTML files - Don't cache (always fetch fresh)
+  ExpiresByType text/html "access plus 0 seconds"
+
+  # CSS files - Cache for 1 year
+  ExpiresByType text/css "access plus 1 year"
+
+  # JavaScript files - Cache for 1 year
+  ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType text/javascript "access plus 1 year"
+
+  # Images - Cache for 1 year
+  ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType image/gif "access plus 1 year"
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType image/svg+xml "access plus 1 year"
+  ExpiresByType image/x-icon "access plus 1 year"
+
+  # Fonts - Cache for 1 year
+  ExpiresByType application/x-font-ttf "access plus 1 year"
+  ExpiresByType application/x-font-otf "access plus 1 year"
+  ExpiresByType application/x-font-woff "access plus 1 year"
+  ExpiresByType application/x-font-woff2 "access plus 1 year"
+  ExpiresByType font/truetype "access plus 1 year"
+  ExpiresByType font/opentype "access plus 1 year"
+</IfModule>
+
+# ============================================================================
+# CACHE CONTROL HEADERS
+# ============================================================================
+<IfModule mod_headers.c>
+  # HTML - Never cache (or short cache)
+  <FilesMatch "\.(html|htm)$">
+    Header set Cache-Control "max-age=0, no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+
+  # CSS, JavaScript - Long cache (1 year)
+  <FilesMatch "\.(css|js)$">
+    Header set Cache-Control "max-age=31536000, public"
+  </FilesMatch>
+
+  # Images - Long cache (1 year)
+  <FilesMatch "\.(jpg|jpeg|png|gif|ico|svg|webp)$">
+    Header set Cache-Control "max-age=31536000, public"
+  </FilesMatch>
+
+  # Fonts - Long cache (1 year)
+  <FilesMatch "\.(woff|woff2|ttf|otf|eot)$">
+    Header set Cache-Control "max-age=31536000, public"
+  </FilesMatch>
+
+  # ======================================================================
+  # SECURITY HEADERS
+  # ======================================================================
+
+  # Prevent MIME type sniffing
+  Header set X-Content-Type-Options "nosniff"
+
+  # Enable XSS protection in older browsers
+  Header set X-XSS-Protection "1; mode=block"
+
+  # Clickjacking protection (Framebusting)
+  Header set X-Frame-Options "SAMEORIGIN"
+
+  # Referrer Policy
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+
+  # Content Security Policy (adjust domain as needed)
+  # This is a permissive policy - tighten it based on your needs
+  Header set Content-Security-Policy "default-src 'self' https: data: 'unsafe-inline' 'unsafe-eval'; script-src 'self' https: 'unsafe-inline' 'unsafe-eval'; style-src 'self' https: 'unsafe-inline'; font-src 'self' https: data:; img-src 'self' https: data:; media-src 'self' https:; connect-src 'self' https:;"
+</IfModule>
+
+# ============================================================================
+# MIME TYPES - Ensure correct content types are served
+# ============================================================================
+<IfModule mod_mime.c>
+  # SVG
+  AddType image/svg+xml svg svgz
+
+  # Fonts
+  AddType application/x-font-ttf ttf
+  AddType application/x-font-otf otf
+  AddType application/x-font-woff woff
+  AddType application/x-font-woff2 woff2
+  AddType application/vnd.ms-fontobject eot
+
+  # JavaScript
+  AddType application/javascript js
+
+  # Web fonts
+  AddEncoding gzip svgz
+</IfModule>
+
+# ============================================================================
+# ERROR HANDLING - Custom error pages (optional)
+# ============================================================================
+# Uncomment and create error pages if needed:
+# ErrorDocument 404 /index.html
+# ErrorDocument 500 /index.html
+
+# ============================================================================
+# REMOVE SERVER SIGNATURE (Security)
+# ============================================================================
+ServerSignature Off
+
+# ============================================================================
+# DISABLE DIRECTORY LISTING (Security)
+# ============================================================================
+<IfModule mod_autoindex.c>
+  Options -Indexes
+</IfModule>
+
+# ============================================================================
+# ENABLE SYMLINKS (if needed for cPanel)
+# ============================================================================
+Options +FollowSymLinks
+
+# ============================================================================
+# END OF CONFIGURATION
+# ============================================================================

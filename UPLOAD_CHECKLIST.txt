@@ -1,0 +1,150 @@
+================================================================================
+HRMS MANUAL UPLOAD CHECKLIST
+================================================================================
+
+STEP 1: BUILD LOCALLY
+================================================================================
+[ ] Open Command Prompt/PowerShell
+[ ] Navigate: cd C:\Users\arsal\OneDrive\Desktop\itcorp-hrms-web
+[ ] Run: npm run build
+[ ] Wait 2-3 minutes for build to complete
+[ ] Check: dist/ folder exists with files
+
+Files to upload:
+- dist/index.html
+- dist/favicon.svg
+- dist/assets/ (entire folder)
+- .htaccess (from project root)
+
+
+STEP 2: CONNECT TO CPANEL
+================================================================================
+[ ] Option A: cPanel File Manager (Easiest)
+    - Go to: https://yourdomain.com:2083
+    - Click: File Manager
+    - Navigate to: public_html/hrms.itcorpinc.com/
+
+[ ] Option B: SFTP Client (FileZilla, WinSCP)
+    - Host: hrms.itcorpinc.com
+    - Port: 22
+    - Username: question
+    - Password: [your cPanel password]
+    - Navigate to: /home/question/public_html/hrms.itcorpinc.com/
+
+
+STEP 3: PREPARE DIRECTORY
+================================================================================
+[ ] Delete all old files in hrms.itcorpinc.com/ (if they exist)
+    - Select all
+    - Right-click → Delete
+    - Wait for deletion to complete
+
+
+STEP 4: UPLOAD NEW FILES
+================================================================================
+USING FILE MANAGER:
+[ ] Drag & drop all files from C:\...\dist\ into cPanel folder
+[ ] Upload .htaccess file separately
+[ ] Wait for upload progress to complete (100%)
+
+USING SFTP:
+[ ] Drag & drop all files from C:\...\dist\ to remote folder
+[ ] Upload .htaccess file
+[ ] Wait for transfer to complete
+
+
+STEP 5: VERIFY FILES UPLOADED
+================================================================================
+[ ] Refresh cPanel File Manager
+[ ] Check these files exist:
+    - .htaccess ⭐ (CRITICAL!)
+    - index.html
+    - favicon.svg
+    - assets/ folder
+
+[ ] Via SSH (optional):
+    ssh question@hrms.itcorpinc.com
+    ls -la ~/public_html/hrms.itcorpinc.com/
+
+
+STEP 6: TEST THE APP
+================================================================================
+[ ] Open browser
+[ ] Visit: https://hrms.itcorpinc.com
+[ ] Wait for page to load
+[ ] Should see your HRMS app
+
+If blank page or error:
+[ ] Clear browser cache: Ctrl+Shift+Delete
+[ ] Refresh page: Ctrl+R or F5
+[ ] Check browser console: F12 → Console tab
+[ ] Look for error messages
+
+If 404 error:
+[ ] Verify .htaccess file exists
+[ ] Check file has correct permissions (644)
+[ ] Check mod_rewrite is enabled on server
+
+
+STEP 7: TEST FUNCTIONALITY
+================================================================================
+[ ] Click navigation links (should work without page refresh)
+[ ] Try login/authentication
+[ ] Check console for errors (F12)
+[ ] Check Network tab for failed requests
+
+
+STEP 8: CELEBRATE! 🎉
+================================================================================
+[ ] App is live at: https://hrms.itcorpinc.com
+[ ] All files uploaded ✅
+[ ] Routing working ✅
+[ ] Assets loading ✅
+
+
+COMMON ISSUES & FIXES
+================================================================================
+
+Issue: Blank page or 404
+→ Check .htaccess file exists and has correct content
+→ Clear browser cache (Ctrl+Shift+Delete)
+→ Check if mod_rewrite is enabled
+
+Issue: Assets (CSS/JS) not loading
+→ Clear browser cache
+→ Check file permissions (644)
+→ Check Network tab in DevTools (F12)
+
+Issue: HTTPS showing certificate error
+→ cPanel should have auto-SSL
+→ If not, go to cPanel → AutoSSL → Select domain → Issue
+
+Issue: Styles look wrong
+→ Hard refresh: Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac)
+→ Check DevTools for CSS load errors
+
+
+QUICK REFERENCE
+================================================================================
+cPanel URL:         https://yourdomain.com:2083
+App URL:            https://hrms.itcorpinc.com
+Upload Location:    public_html/hrms.itcorpinc.com/
+SSH Host:           hrms.itcorpinc.com
+SSH User:           question
+Upload Files:       dist/* + .htaccess
+
+
+NOTES
+================================================================================
+- .htaccess is CRITICAL for routing to work
+- Don't delete .htaccess after uploading
+- Keep it on server for future uploads
+- When deploying updates: rebuild + upload new dist/ + keep .htaccess
+- GZIP compression: automatic via .htaccess
+- Caching: 1 year for assets, 0 for HTML
+
+
+================================================================================
+Last Updated: 2026-07-04
+Status: Ready to Upload
+================================================================================

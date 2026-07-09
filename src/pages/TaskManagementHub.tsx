@@ -54,6 +54,7 @@ import {
   Replay as ReopenIcon,
 } from '@mui/icons-material';
 import { useAuth } from '@/context/AuthContext';
+import TaskDetailsModal from '@/components/TaskDetailsModal';
 import {
   createTask,
   deleteTask,
@@ -130,6 +131,8 @@ const TaskManagementHub: React.FC = () => {
   const [taskComments, setTaskComments] = useState<TaskComment[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [newCommentText, setNewCommentText] = useState('');
+  const [openTaskDetailsModal, setOpenTaskDetailsModal] = useState(false);
+  const [taskDetailsSelected, setTaskDetailsSelected] = useState<Task | null>(null);
 
   // PHASE 6: Time Tracking — a user can have at most one running timer at a time
   const [activeTimeLog, setActiveTimeLog] = useState<TaskTimeLog | null>(null);
@@ -558,6 +561,11 @@ const TaskManagementHub: React.FC = () => {
     } finally {
       setLoadingComments(false);
     }
+  };
+
+  const handleOpenTaskDetails = (task: Task) => {
+    setTaskDetailsSelected(task);
+    setOpenTaskDetailsModal(true);
   };
 
   const handlePostComment = async () => {
@@ -1292,7 +1300,16 @@ const TaskManagementHub: React.FC = () => {
                         <Typography variant="caption" sx={{ color: '#2563EB', fontWeight: 700 }}>
                           {task.projectNumber || '-'}
                         </Typography>
-                        <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+                        <Typography
+                          variant="subtitle1"
+                          sx={{
+                            fontWeight: 700,
+                            lineHeight: 1.3,
+                            cursor: 'pointer',
+                            '&:hover': { color: '#2563EB', textDecoration: 'underline' }
+                          }}
+                          onClick={() => handleOpenTaskDetails(task)}
+                        >
                           {task.title}
                         </Typography>
                       </Box>
@@ -1346,7 +1363,18 @@ const TaskManagementHub: React.FC = () => {
                   paginatedMyTasks.map((task) => (
                     <TableRow key={task.id} sx={{ '&:hover': { bgcolor: '#fafafa' } }}>
                       <TableCell sx={{ fontWeight: 600, color: '#2563EB' }}>{task.projectNumber || '-'}</TableCell>
-                      <TableCell>{task.title}</TableCell>
+                      <TableCell>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            cursor: 'pointer',
+                            '&:hover': { color: '#2563EB', textDecoration: 'underline' }
+                          }}
+                          onClick={() => handleOpenTaskDetails(task)}
+                        >
+                          {task.title}
+                        </Typography>
+                      </TableCell>
                       <TableCell>
                         <Chip label={task.status} sx={{ bgcolor: statusColor[task.status] || '#999', color: 'white' }} size="small" />
                       </TableCell>
@@ -1991,6 +2019,14 @@ const TaskManagementHub: React.FC = () => {
           </Box>
         </DialogActions>
       </Dialog>
+
+      {/* TASK DETAILS MODAL */}
+      <TaskDetailsModal
+        open={openTaskDetailsModal}
+        task={taskDetailsSelected}
+        onClose={() => setOpenTaskDetailsModal(false)}
+        employees={employees}
+      />
 
       {/* TIME LOG MODAL (PHASE 6) */}
       <Dialog open={openTimeLogModal} onClose={() => setOpenTimeLogModal(false)} maxWidth="sm" fullWidth fullScreen={isMobile}>
