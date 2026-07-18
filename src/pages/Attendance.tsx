@@ -38,8 +38,8 @@ import {
   getMonthlyAttendance,
   computeWorkedHours,
   formatHours,
-  getDepartmentAttendanceToday,
-  getDepartmentMonthlyAttendance,
+  getAllAttendanceToday,
+  getAllMonthlyAttendance,
 } from '@/services/attendanceService';
 import { getDocs, query, collection, where } from 'firebase/firestore';
 import { db } from '@/firebase/config';
@@ -61,9 +61,10 @@ const statusColor: Record<string, string> = {
 const Attendance: React.FC = () => {
   const { firebaseUser, currentUser } = useAuth();
   const uid = firebaseUser?.uid || '';
-  const isManager = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
+  const canViewAll =
+    currentUser?.role === 'Admin' || currentUser?.role === 'Manager' || currentUser?.role === 'Team Lead';
 
-  const [viewMode, setViewMode] = useState<'personal' | 'team'>(isManager ? 'personal' : 'personal');
+  const [viewMode, setViewMode] = useState<'personal' | 'team'>('personal');
   const [today, setToday] = useState<AttendanceRecord | null>(null);
   const [history, setHistory] = useState<AttendanceRecord[]>([]);
   const [teamRecords, setTeamRecords] = useState<Map<string, AttendanceRecord>>(new Map());
@@ -87,23 +88,23 @@ const Attendance: React.FC = () => {
       setHistory(month);
       if (t?.shift) setShift(t.shift);
 
-      // Load team attendance if manager
-      if (isManager && currentUser?.department) {
-        const [teamToday, teamMonth, team] = await Promise.all([
-          getDepartmentAttendanceToday(currentUser.department),
-          getDepartmentMonthlyAttendance(currentUser.department, now.getFullYear(), now.getMonth() + 1),
-          getDocs(query(collection(db, 'users'), where('department', '==', currentUser.department), where('status', '==', 'Active'))),
+      // Load all-employee attendance for Admin / Manager / Team Lead
+      if (canViewAll) {
+        const [allToday, allMonth, users] = await Promise.all([
+          getAllAttendanceToday(),
+          getAllMonthlyAttendance(now.getFullYear(), now.getMonth() + 1),
+          getDocs(query(collection(db, 'users'), where('status', '==', 'Active'))),
         ]);
-        setTeamRecords(teamToday);
-        setTeamHistory(teamMonth);
-        setTeamMembers(team.docs.map((d) => d.data() as User));
+        setTeamRecords(allToday);
+        setTeamHistory(allMonth);
+        setTeamMembers(users.docs.map((d) => d.data() as User));
       }
     } catch (err: any) {
       setError(err.message || 'Failed to load attendance');
     } finally {
       setLoading(false);
     }
-  }, [uid, isManager, currentUser?.department]);
+  }, [uid, canViewAll]);
 
   useEffect(() => {
     load();
@@ -135,11 +136,11 @@ const Attendance: React.FC = () => {
         </Typography>
       </Box>
 
-      {isManager && (
+      {canViewAll && (
         <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
           <Tabs value={viewMode} onChange={(_, v) => setViewMode(v as 'personal' | 'team')} aria-label="attendance-view">
             <Tab label="My Attendance" value="personal" />
-            <Tab label={`Team Attendance (${currentUser?.department})`} value="team" />
+            <Tab label="All Employees" value="team" />
           </Tabs>
         </Box>
       )}
@@ -301,11 +302,11 @@ const Attendance: React.FC = () => {
         </>
       ) : (
         <>
-          {/* Team Attendance View */}
+          {/* All Employees Attendance View */}
           <Card sx={{ mb: 3 }}>
             <Box sx={{ p: 2 }}>
               <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                Today's Team Status — {todayStr()}
+                Today's Status (All Employees) — {todayStr()}
               </Typography>
             </Box>
             <TableContainer sx={{ maxHeight: 500 }}>
@@ -313,6 +314,7 @@ const Attendance: React.FC = () => {
                 <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
                   <TableRow>
                     <TableCell sx={{ fontWeight: 700 }}>Employee</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Department</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>Clock In</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>Clock Out</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
@@ -321,8 +323,8 @@ const Attendance: React.FC = () => {
                 <TableBody>
                   {teamMembers.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={4} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
-                        No team members in this department.
+                      <TableCell colSpan={5} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                        No active employees found.
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -331,6 +333,7 @@ const Attendance: React.FC = () => {
                       return (
                         <TableRow key={member.uid} hover>
                           <TableCell sx={{ fontWeight: 600 }}>{member.fullName}</TableCell>
+                          <TableCell>{member.department || '—'}</TableCell>
                           <TableCell>{record?.clockIn ? fmtTime(record.clockIn) : '—'}</TableCell>
                           <TableCell>{record?.clockOut ? fmtTime(record.clockOut) : '—'}</TableCell>
                           <TableCell>
@@ -353,11 +356,11 @@ const Attendance: React.FC = () => {
             </TableContainer>
           </Card>
 
-          {/* Team Monthly History */}
+          {/* All Employees Monthly History */}
           <Card>
             <Box sx={{ p: 2 }}>
               <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                This Month's Team History
+                This Month's History (All Employees)
               </Typography>
             </Box>
             <TableContainer sx={{ maxHeight: 500 }}>
@@ -377,7 +380,7 @@ const Attendance: React.FC = () => {
                   {teamHistory.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={7} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
-                        No team attendance records this month yet.
+                        No attendance records this month yet.
                       </TableCell>
                     </TableRow>
                   ) : (
