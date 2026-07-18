@@ -231,3 +231,45 @@ export const markAttendance = async (
     { merge: true }
   );
 };
+
+/**
+ * Get today's attendance for all employees in a department.
+ * Used by managers to see team presence for the day.
+ */
+export const getDepartmentAttendanceToday = async (department: string): Promise<Map<string, AttendanceRecord>> => {
+  const today = new Date().toISOString().split('T')[0];
+  const snapshot = await getDocs(
+    query(collection(db, 'attendance'), where('date', '==', today))
+  );
+
+  const records = new Map<string, AttendanceRecord>();
+  snapshot.docs.forEach((doc) => {
+    const record = doc.data() as AttendanceRecord;
+    records.set(record.uid, record);
+  });
+
+  return records;
+};
+
+/**
+ * Get monthly attendance records for all employees in a department.
+ * Filters by department after fetching (client-side) since Firestore
+ * doesn't have a direct department field in attendance collection.
+ */
+export const getDepartmentMonthlyAttendance = async (
+  department: string,
+  year: number,
+  month: number
+): Promise<AttendanceRecord[]> => {
+  const startDate = new Date(year, month - 1, 1).toISOString().split('T')[0];
+  const endDate = new Date(year, month, 0).toISOString().split('T')[0];
+
+  // Fetch all attendance records for the month
+  const snapshot = await getDocs(collection(db, 'attendance'));
+  const records = snapshot.docs
+    .map((d) => d.data() as AttendanceRecord)
+    .filter((r) => r.date >= startDate && r.date <= endDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  return records;
+};

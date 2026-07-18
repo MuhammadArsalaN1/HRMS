@@ -19,6 +19,8 @@ import {
   Select,
   FormControl,
   InputLabel,
+  Tabs,
+  Tab,
 } from '@mui/material';
 import {
   Login as ClockInIcon,
@@ -36,7 +38,12 @@ import {
   getMonthlyAttendance,
   computeWorkedHours,
   formatHours,
+  getDepartmentAttendanceToday,
+  getDepartmentMonthlyAttendance,
 } from '@/services/attendanceService';
+import { getDocs, query, collection, where } from 'firebase/firestore';
+import { db } from '@/firebase/config';
+import { User } from '@/types';
 import { logAction } from '@/services/auditService';
 import { AttendanceRecord, ShiftType } from '@/types';
 
@@ -52,11 +59,16 @@ const statusColor: Record<string, string> = {
 };
 
 const Attendance: React.FC = () => {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, currentUser } = useAuth();
   const uid = firebaseUser?.uid || '';
+  const isManager = currentUser?.role === 'Manager' || currentUser?.role === 'Admin';
 
+  const [viewMode, setViewMode] = useState<'personal' | 'team'>(isManager ? 'personal' : 'personal');
   const [today, setToday] = useState<AttendanceRecord | null>(null);
   const [history, setHistory] = useState<AttendanceRecord[]>([]);
+  const [teamRecords, setTeamRecords] = useState<Map<string, AttendanceRecord>>(new Map());
+  const [teamHistory, setTeamHistory] = useState<AttendanceRecord[]>([]);
+  const [teamMembers, setTeamMembers] = useState<User[]>([]);
   const [shift, setShift] = useState<ShiftType>('Morning');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -74,12 +86,24 @@ const Attendance: React.FC = () => {
       setToday(t);
       setHistory(month);
       if (t?.shift) setShift(t.shift);
+
+      // Load team attendance if manager
+      if (isManager && currentUser?.department) {
+        const [teamToday, teamMonth, team] = await Promise.all([
+          getDepartmentAttendanceToday(currentUser.department),
+          getDepartmentMonthlyAttendance(currentUser.department, now.getFullYear(), now.getMonth() + 1),
+          getDocs(query(collection(db, 'users'), where('department', '==', currentUser.department), where('status', '==', 'Active'))),
+        ]);
+        setTeamRecords(teamToday);
+        setTeamHistory(teamMonth);
+        setTeamMembers(team.docs.map((d) => d.data() as User));
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to load attendance');
     } finally {
       setLoading(false);
     }
-  }, [uid]);
+  }, [uid, isManager, currentUser?.department]);
 
   useEffect(() => {
     load();
@@ -105,9 +129,20 @@ const Attendance: React.FC = () => {
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Typography variant="h4" sx={{ fontWeight: 700, mb: 3 }}>
-        Attendance
-      </Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+        <Typography variant="h4" sx={{ fontWeight: 700 }}>
+          Attendance
+        </Typography>
+      </Box>
+
+      {isManager && (
+        <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
+          <Tabs value={viewMode} onChange={(_, v) => setViewMode(v as 'personal' | 'team')} aria-label="attendance-view">
+            <Tab label="My Attendance" value="personal" />
+            <Tab label={`Team Attendance (${currentUser?.department})`} value="team" />
+          </Tabs>
+        </Box>
+      )}
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
@@ -119,7 +154,7 @@ const Attendance: React.FC = () => {
         <Box sx={{ display: 'flex', justifyContent: 'center', p: 6 }}>
           <CircularProgress />
         </Box>
-      ) : (
+      ) : viewMode === 'personal' ? (
         <>
           {/* Today's card */}
           <Card sx={{ p: 3, mb: 3 }}>
@@ -258,6 +293,114 @@ const Attendance: React.FC = () => {
                         </TableCell>
                       </TableRow>
                     ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Card>
+        </>
+      ) : (
+        <>
+          {/* Team Attendance View */}
+          <Card sx={{ mb: 3 }}>
+            <Box sx={{ p: 2 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                Today's Team Status — {todayStr()}
+              </Typography>
+            </Box>
+            <TableContainer sx={{ maxHeight: 500 }}>
+              <Table stickyHeader size="small">
+                <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700 }}>Employee</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Clock In</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Clock Out</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {teamMembers.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                        No team members in this department.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    teamMembers.map((member) => {
+                      const record = teamRecords.get(member.uid);
+                      return (
+                        <TableRow key={member.uid} hover>
+                          <TableCell sx={{ fontWeight: 600 }}>{member.fullName}</TableCell>
+                          <TableCell>{record?.clockIn ? fmtTime(record.clockIn) : '—'}</TableCell>
+                          <TableCell>{record?.clockOut ? fmtTime(record.clockOut) : '—'}</TableCell>
+                          <TableCell>
+                            {record?.status ? (
+                              <Chip
+                                label={record.status}
+                                size="small"
+                                sx={{ bgcolor: `${statusColor[record.status]}20`, color: statusColor[record.status], fontWeight: 600 }}
+                              />
+                            ) : (
+                              <Chip label="Absent" size="small" sx={{ bgcolor: `${statusColor['Absent']}20`, color: statusColor['Absent'], fontWeight: 600 }} />
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Card>
+
+          {/* Team Monthly History */}
+          <Card>
+            <Box sx={{ p: 2 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                This Month's Team History
+              </Typography>
+            </Box>
+            <TableContainer sx={{ maxHeight: 500 }}>
+              <Table stickyHeader size="small">
+                <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700 }}>Employee</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Date</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Shift</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Clock In</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Clock Out</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Hours</TableCell>
+                    <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {teamHistory.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                        No team attendance records this month yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    teamHistory.map((r) => {
+                      const member = teamMembers.find((m) => m.uid === r.uid);
+                      return (
+                        <TableRow key={r.id} hover>
+                          <TableCell sx={{ fontWeight: 600 }}>{member?.fullName || 'Unknown'}</TableCell>
+                          <TableCell>{r.date}</TableCell>
+                          <TableCell>{r.shift}</TableCell>
+                          <TableCell>{fmtTime(r.clockIn)}</TableCell>
+                          <TableCell>{fmtTime(r.clockOut)}</TableCell>
+                          <TableCell>{formatHours(computeWorkedHours(r))}</TableCell>
+                          <TableCell>
+                            <Chip
+                              label={r.status}
+                              size="small"
+                              sx={{ bgcolor: `${statusColor[r.status]}20`, color: statusColor[r.status], fontWeight: 600 }}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>
