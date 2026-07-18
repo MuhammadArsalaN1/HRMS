@@ -76,12 +76,14 @@ service cloud.firestore {
         )
       );
 
-      // OWNER: Can update own profile (name, phone, etc.) but NOT sensitive fields
+      // OWNER: Can update own profile (name, phone, etc.) but NOT sensitive
+      // fields. Uses diff().affectedKeys() — request.resource.data is the
+      // post-write document, so checking key presence there never works.
       allow update: if isOwner(uid) &&
-        !request.resource.data.role.exists() &&
-        !request.resource.data.approvalStatus.exists() &&
-        !request.resource.data.email.exists() &&
-        !request.resource.data.employeeId.exists();
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role', 'approvalStatus', 'email', 'employeeId', 'uid',
+          'createdAt', 'shiftAssignment', 'permissions'
+        ]);
 
       // ADMIN: Full write access (approval, role changes, etc.)
       allow write: if isAuthenticated() &&

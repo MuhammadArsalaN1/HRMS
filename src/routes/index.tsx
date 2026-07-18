@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { CircularProgress, Box } from '@mui/material';
@@ -7,27 +7,35 @@ import { CircularProgress, Box } from '@mui/material';
 import AppLayout from '@/layouts/AppLayout';
 import PermissionGuard from '@/components/PermissionGuard';
 
-// Pages
+// Auth pages stay eager — they're the first paint for signed-out users.
 import Login from '@/pages/Login';
 import Signup from '@/pages/Signup';
-import EmployeeRegistration from '@/pages/EmployeeRegistration';
-import AdminDashboard from '@/pages/AdminDashboard';
-import ManagerDashboard from '@/pages/ManagerDashboard';
-import EmployeeDashboard from '@/pages/EmployeeDashboard';
-import Profile from '@/pages/Profile';
-import Attendance from '@/pages/Attendance';
-import Leave from '@/pages/Leave';
-import WorkLog from '@/pages/WorkLog';
-import Salary from '@/pages/Salary';
-import EmployeeManagement from '@/pages/EmployeeManagement';
-import Approvals from '@/pages/Approvals';
 import PendingApproval from '@/pages/PendingApproval';
-import ManagerProductivity from '@/pages/ManagerProductivity';
-import TaskManagementHub from '@/pages/TaskManagementHub';
-import VerifyPayslip from '@/pages/VerifyPayslip';
-import AdminOversight from '@/pages/AdminOversight';
-import LeadManagement from '@/pages/LeadManagement';
-import DemoUsers from '@/pages/DemoUsers';
+
+// Everything behind auth is lazy-loaded so each page lands in its own chunk.
+const EmployeeRegistration = lazy(() => import('@/pages/EmployeeRegistration'));
+const AdminDashboard = lazy(() => import('@/pages/AdminDashboard'));
+const ManagerDashboard = lazy(() => import('@/pages/ManagerDashboard'));
+const EmployeeDashboard = lazy(() => import('@/pages/EmployeeDashboard'));
+const Profile = lazy(() => import('@/pages/Profile'));
+const Attendance = lazy(() => import('@/pages/Attendance'));
+const Leave = lazy(() => import('@/pages/Leave'));
+const WorkLog = lazy(() => import('@/pages/WorkLog'));
+const Salary = lazy(() => import('@/pages/Salary'));
+const EmployeeManagement = lazy(() => import('@/pages/EmployeeManagement'));
+const Approvals = lazy(() => import('@/pages/Approvals'));
+const ManagerProductivity = lazy(() => import('@/pages/ManagerProductivity'));
+const TaskManagementHub = lazy(() => import('@/pages/TaskManagementHub'));
+const VerifyPayslip = lazy(() => import('@/pages/VerifyPayslip'));
+const AdminOversight = lazy(() => import('@/pages/AdminOversight'));
+const LeadManagement = lazy(() => import('@/pages/LeadManagement'));
+const DemoUsers = lazy(() => import('@/pages/DemoUsers'));
+
+const PageLoader: React.FC = () => (
+  <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
+    <CircularProgress />
+  </Box>
+);
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -94,6 +102,7 @@ const AppRoutes: React.FC = () => {
   }
 
   return (
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* Public Routes */}
       <Route path="/login" element={firebaseUser ? <Navigate to="/dashboard" /> : <Login />} />
@@ -278,6 +287,7 @@ const AppRoutes: React.FC = () => {
       {/* Catch all */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 };
 
