@@ -34,7 +34,10 @@ const ManagerDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!currentUser?.department) return;
+    if (!currentUser?.department) {
+      setLoading(false);
+      return;
+    }
     getManagerStats(currentUser.department)
       .then(setStats)
       .catch((e) => console.error('Failed to load manager stats:', e))

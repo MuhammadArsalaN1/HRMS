@@ -220,10 +220,7 @@ service cloud.firestore {
            (request.resource.data.keys().hasOnly([
             'title', 'description', 'priority', 'dueDate', 'projectName', 'project',
             'estimatedHours', 'updatedAt', 'category', 'department'
-           ]) && request.resource.data.updatedAt != null) ||
-
-           // Fallback: Allow any other update from managers/admins
-           true
+           ]) && request.resource.data.updatedAt != null)
         )) ||
         // EMPLOYEE WORKFLOW - Limited to assigned tasks only
         (request.auth.uid == resource.data.assignedTo && (

@@ -19,7 +19,6 @@ import {
 import { CheckCircle as ApproveIcon, Cancel as RejectIcon } from '@mui/icons-material';
 import { useAuth } from '@/context/AuthContext';
 import { getPendingApprovals, setApprovalStatus } from '@/services/employeeService';
-import { MAIN_ADMIN_EMAIL } from '@/constants/config';
 import { User } from '@/types';
 
 const Approvals: React.FC = () => {
@@ -29,7 +28,7 @@ const Approvals: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [actioningUid, setActioningUid] = useState<string | null>(null);
 
-  const isMainAdmin = currentUser?.email?.toLowerCase() === MAIN_ADMIN_EMAIL;
+  const isAdmin = currentUser?.role === 'Admin';
 
   const load = useCallback(async () => {
     try {
@@ -45,11 +44,11 @@ const Approvals: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (isMainAdmin) load();
-  }, [isMainAdmin, load]);
+    if (isAdmin) load();
+  }, [isAdmin, load]);
 
-  // Only the main admin may access this page.
-  if (currentUser && !isMainAdmin) {
+  // Only Admins may access this page.
+  if (currentUser && !isAdmin) {
     return <Navigate to="/dashboard" replace />;
   }
 
