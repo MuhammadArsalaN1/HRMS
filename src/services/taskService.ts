@@ -447,6 +447,12 @@ export const editTask = async (
   delete (safeUpdates as any).projectNumber;
   delete (safeUpdates as any).createdAt;
 
+  // Firestore updateDoc rejects undefined values outright — strip them so
+  // optional fields (description, estimatedHours, …) don't crash the write.
+  Object.keys(safeUpdates).forEach(
+    (k) => (safeUpdates as any)[k] === undefined && delete (safeUpdates as any)[k]
+  );
+
   await updateDoc(doc(db, 'tasks', taskId), safeUpdates);
   await logAction(managerId, 'TaskAssigned', `Edited task ${taskId}`);
 };

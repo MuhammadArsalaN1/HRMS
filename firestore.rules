@@ -174,8 +174,10 @@ service cloud.firestore {
         request.resource.data.status == 'Todo';
 
       allow update: if isAuthenticated() && isApproved(request.auth.uid) && (
-        // MANAGER/ADMIN WORKFLOW
-        (isManagerOrAbove(request.auth.uid) && (
+        // MANAGER/TEAM LEAD/ADMIN WORKFLOW — Team Leads hold assign_subtasks
+        // and approve_task_completion in the permission matrix, and the create
+        // rule above already admits them.
+        (isTeamLeadOrAbove(request.auth.uid) && (
            // Manager approves submitted task: Submitted → Completed
            (resource.data.status == 'Submitted' &&
             request.resource.data.status == 'Completed' &&
@@ -191,6 +193,15 @@ service cloud.firestore {
             request.resource.data.managerComments != null &&
             request.resource.data.managerCommentsAt != null &&
             request.resource.data.managerCommentsBy != null &&
+            request.resource.data.updatedAt != null) ||
+
+           // Manager reopens a completed task for revision: Completed → Returned
+           // (matches taskService.reopenCompletedTask)
+           (resource.data.status == 'Completed' &&
+            request.resource.data.status == 'Returned' &&
+            request.resource.data.reopenedAt != null &&
+            request.resource.data.reopenedBy != null &&
+            request.resource.data.managerComments != null &&
             request.resource.data.updatedAt != null) ||
 
            // Manager cancels task: Any → Cancelled
@@ -217,9 +228,11 @@ service cloud.firestore {
             request.resource.data.status == resource.data.status &&
             request.resource.data.updatedAt != null) ||
 
-           // Manager/Admin can edit safe task fields (title, description, priority, etc.)
-           // regardless of task status - this enables admin editing from task details modal
-           (request.resource.data.keys().hasOnly([
+           // Manager/Admin can edit safe task fields (title, description, priority,
+           // etc.) regardless of task status — enables admin editing from the task
+           // details modal. Must use diff().affectedKeys(): request.resource.data is
+           // the post-write document, so keys().hasOnly() never matches an update.
+           (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'title', 'description', 'priority', 'dueDate', 'projectName', 'project',
             'estimatedHours', 'updatedAt', 'category', 'department'
            ]) && request.resource.data.updatedAt != null)

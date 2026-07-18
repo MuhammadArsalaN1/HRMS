@@ -52,7 +52,11 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
   if (!task) return null;
 
-  const isAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Manager' || currentUser?.role === 'Team Lead';
+  // Edit rights mirror the Firestore task-update rule (Team Lead and above);
+  // delete stays Manager/Admin to match the delete rule and permission matrix.
+  const canEdit =
+    currentUser?.role === 'Admin' || currentUser?.role === 'Manager' || currentUser?.role === 'Team Lead';
+  const canDelete = currentUser?.role === 'Admin' || currentUser?.role === 'Manager';
 
   const getUserName = (uid: string) =>
     allUsers.find((u) => u.uid === uid)?.fullName || uid;
@@ -156,7 +160,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             {task.title}
           </Typography>
         </Box>
-        {isAdmin && !isEditMode && (
+        {canEdit && !isEditMode && (
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Tooltip title="Edit task details">
               <Button
@@ -168,18 +172,20 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 Edit
               </Button>
             </Tooltip>
-            <Tooltip title="Delete task permanently">
-              <Button
-                size="small"
-                variant="outlined"
-                color="error"
-                startIcon={<DeleteIcon />}
-                onClick={handleDelete}
-                disabled={isSaving}
-              >
-                Delete
-              </Button>
-            </Tooltip>
+            {canDelete && (
+              <Tooltip title="Delete task permanently">
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="error"
+                  startIcon={<DeleteIcon />}
+                  onClick={handleDelete}
+                  disabled={isSaving}
+                >
+                  Delete
+                </Button>
+              </Tooltip>
+            )}
           </Box>
         )}
       </DialogTitle>
