@@ -548,9 +548,10 @@ service cloud.firestore {
     // ═══════════════════════════════════════════════════════════════════════
 
     match /workLogs/{document=**} {
+      // Team Leads hold review_work_logs/approve_work_logs in the permission
+      // matrix, so oversight is TeamLeadOrAbove (Admin/Manager/Team Lead).
       allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
-        isAdmin(request.auth.uid) ||
-        isManagerOrAbove(request.auth.uid) ||
+        isTeamLeadOrAbove(request.auth.uid) ||
         request.auth.uid == resource.data.uid
       );
       allow create: if isAuthenticated() &&
@@ -558,7 +559,7 @@ service cloud.firestore {
         request.auth.uid == request.resource.data.uid;
       allow update: if isAuthenticated() && isApproved(request.auth.uid) && (
         (request.auth.uid == resource.data.uid && resource.data.status == 'Pending') ||
-        isManagerOrAbove(request.auth.uid)
+        isTeamLeadOrAbove(request.auth.uid)
       );
     }
 

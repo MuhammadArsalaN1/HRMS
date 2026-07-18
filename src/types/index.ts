@@ -482,6 +482,9 @@ export type AuditAction =
   | 'LeaveApproved'
   | 'LeaveRejected'
   | 'LeaveCancelled'
+  | 'LeaveAlternateProposed'
+  | 'LeaveAlternateAccepted'
+  | 'LeaveAlternateDeclined'
   | 'PermissionChanged';
 
 // API Response Types

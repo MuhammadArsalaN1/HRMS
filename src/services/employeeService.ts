@@ -1,5 +1,5 @@
 import { db } from '@/firebase/config';
-import { doc, setDoc, getDoc, query, collection, where, getDocs, limit, orderBy, startAfter } from 'firebase/firestore';
+import { doc, setDoc, getDoc, query, collection, where, getDocs, limit, orderBy, startAfter, QueryConstraint } from 'firebase/firestore';
 import { User } from '@/types';
 import { stripCNICFormatting } from '@/utils/cnicFormatter';
 import { computeApprovalStatus, MAIN_ADMIN_EMAIL } from '@/constants/config';
@@ -155,8 +155,7 @@ export const getEmployeesByDepartment = async (
   lastDoc: any = null
 ) => {
   try {
-    const constraints = [
-      collection(db, 'users'),
+    const constraints: QueryConstraint[] = [
       where('department', '==', department),
       where('status', '==', 'Active'),
       orderBy('fullName'),
@@ -168,7 +167,7 @@ export const getEmployeesByDepartment = async (
 
     constraints.push(limit(pageSize));
 
-    const q = query(...constraints);
+    const q = query(collection(db, 'users'), ...constraints);
     const snapshot = await getDocs(q);
     const lastVisible = snapshot.docs[snapshot.docs.length - 1];
 

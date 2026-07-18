@@ -34,8 +34,10 @@ const statusColor: Record<string, string> = {
 
 const WorkLog: React.FC = () => {
   const { firebaseUser, currentUser } = useAuth();
-  const isAdmin = currentUser?.role === 'Admin';
-  const isManagerOrAdmin = currentUser?.role === 'Admin' || currentUser?.role === 'Manager';
+  // Reviewer roles per the permission matrix: Admin, Manager, and Team Lead
+  // all hold review_work_logs/approve_work_logs.
+  const canReviewLogs =
+    currentUser?.role === 'Admin' || currentUser?.role === 'Manager' || currentUser?.role === 'Team Lead';
   const [todaysLog, setTodaysLog] = useState<WorkLog | null>(null);
   const [history, setHistory] = useState<WorkLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +77,7 @@ const WorkLog: React.FC = () => {
         setTomorrowsPlan(todaysRecord.tomorrowsPlan);
       }
 
-      if (isManagerOrAdmin) {
+      if (canReviewLogs) {
         const [logsAll, users] = await Promise.all([
           getAllWorkLogs(),
           getDocs(query(collection(db, 'users'), where('role', 'in', ['Employee', 'Manager', 'Team Lead']))),
@@ -93,7 +95,7 @@ const WorkLog: React.FC = () => {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firebaseUser?.uid, isManagerOrAdmin]);
+  }, [firebaseUser?.uid, canReviewLogs]);
 
   const handleApproveLog = async (logId: string) => {
     if (!firebaseUser?.uid) return;
@@ -137,7 +139,7 @@ const WorkLog: React.FC = () => {
 
   const today = new Date().toISOString().split('T')[0];
 
-  const notSubmittedToday = isManagerOrAdmin
+  const notSubmittedToday = canReviewLogs
     ? allUsers.filter((u) => !allLogs.some((l) => l.uid === u.uid && l.date === today))
     : [];
 
@@ -160,7 +162,7 @@ const WorkLog: React.FC = () => {
       )}
 
       {/* ADMIN/MANAGER: WHO HASN'T SUBMITTED TODAY — the check-and-balance view */}
-      {isManagerOrAdmin && !loading && (
+      {canReviewLogs && !loading && (
         <Card sx={{ mb: 3, p: 3 }}>
           <Typography variant="h6" sx={{ fontWeight: 700, mb: 0.5 }}>Today's Submission Status</Typography>
           <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
@@ -179,7 +181,7 @@ const WorkLog: React.FC = () => {
       )}
 
       {/* ADMIN/MANAGER: ALL WORK LOGS — every Employee/Manager/Team Lead submission, for oversight */}
-      {isManagerOrAdmin && !loading && (
+      {canReviewLogs && !loading && (
         <Card sx={{ mb: 3 }}>
           <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
             <Typography variant="h6" sx={{ fontWeight: 700 }}>All Work Logs ({filteredLogs.length})</Typography>

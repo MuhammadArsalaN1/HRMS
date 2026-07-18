@@ -27,6 +27,7 @@ import TaskManagementHub from '@/pages/TaskManagementHub';
 import VerifyPayslip from '@/pages/VerifyPayslip';
 import AdminOversight from '@/pages/AdminOversight';
 import LeadManagement from '@/pages/LeadManagement';
+import DemoUsers from '@/pages/DemoUsers';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -182,12 +183,12 @@ const AppRoutes: React.FC = () => {
         }
       />
 
-      {/* Manager-only routes */}
+      {/* Admin-only: role approval workflow (page itself also enforces Admin) */}
       <Route
         path="/approvals"
         element={
           <ProtectedRoute>
-            <PermissionGuard requireManager>
+            <PermissionGuard requireAdmin>
               <Approvals />
             </PermissionGuard>
           </ProtectedRoute>
@@ -254,6 +255,18 @@ const AppRoutes: React.FC = () => {
           <ProtectedRoute>
             <PermissionGuard requireAdmin>
               <LeadManagement />
+            </PermissionGuard>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Admin-only: demo data generator (nav links here; route was missing) */}
+      <Route
+        path="/demo-users"
+        element={
+          <ProtectedRoute>
+            <PermissionGuard requireAdmin>
+              <DemoUsers />
             </PermissionGuard>
           </ProtectedRoute>
         }

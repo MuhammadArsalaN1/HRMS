@@ -30,39 +30,6 @@ const addActivityLog = async (
 };
 
 /**
- * Add assignment history entry to task
- * Tracks all reassignments permanently
- */
-const addAssignmentHistory = async (
-  taskId: string,
-  assigneeUid: string,
-  assigneeEmail: string,
-  assigneeName: string,
-  assignedBy: string,
-  assignedByEmail: string,
-  assignedByName: string,
-  reason?: string,
-  isInitialAssignment: boolean = false
-): Promise<void> => {
-  const entry: AssignmentHistory = {
-    id: `assign_${taskId}_${Date.now()}`,
-    assigneeUid,
-    assigneeEmail,
-    assigneeName,
-    assignedAt: new Date().toISOString(),
-    assignedBy,
-    assignedByEmail,
-    assignedByName,
-    reason,
-    isInitialAssignment,
-  };
-
-  await updateDoc(doc(db, 'tasks', taskId), {
-    assignmentHistory: arrayUnion(entry),
-  });
-};
-
-/**
  * Create a new task. Only managers/admins can create.
  * Auto-generates unique project number (PRJ-0001, PRJ-0002, etc.)
  * Automatically tracks initial assignment in history

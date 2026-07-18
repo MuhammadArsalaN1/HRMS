@@ -36,7 +36,6 @@ import {
   Notes as WorkLogIcon,
   AttachMoney as SalaryIcon,
   AssignmentInd as ProductivityIcon,
-  ChecklistRtl as ApprovalIcon,
   Visibility as OversightIcon,
   TrendingUp as LeadIcon,
 } from '@mui/icons-material';
@@ -71,7 +70,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Admin Oversight', path: '/admin-oversight', icon: <OversightIcon />, roles: ['Admin'] },
   { label: 'Leads', path: '/leads', icon: <LeadIcon />, roles: ['Admin'] },
   { label: 'Employees', path: '/employees', icon: <ManageAccountsIcon />, roles: ['Admin'] },
-  { label: 'Approvals', path: '/approvals', icon: <HowToRegIcon />, mainAdminOnly: true },
+  { label: 'Approvals', path: '/approvals', icon: <HowToRegIcon />, roles: ['Admin'] },
   { label: 'Register Employee', path: '/register-employee', icon: <PersonAddIcon />, roles: ['Admin'] },
   { label: 'Demo Users', path: '/demo-users', icon: <GroupsIcon />, roles: ['Admin'] },
 ];

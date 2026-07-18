@@ -81,7 +81,7 @@ import {
   getUserPoints,
   getAllPoints,
 } from '@/services/taskService';
-import { getPreviewProjectNumber, getNextProjectNumber } from '@/services/projectService';
+import { getPreviewProjectNumber } from '@/services/projectService';
 import { onSnapshot, getDocs, collection, query, where } from 'firebase/firestore';
 import { db } from '@/firebase/config';
 import type { User, Task, SubmissionDetails, TaskComment, TaskTimeLog, Notification, TaskDependency, UserPoints } from '@/types';
