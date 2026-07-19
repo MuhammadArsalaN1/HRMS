@@ -87,7 +87,23 @@ export interface AttendanceRecord {
 export type ShiftType = 'Morning' | 'Evening' | 'Night' | 'Flexible';
 
 // Task Status Types - Professional Workflow
-export type TaskStatus = 'Todo' | 'InProgress' | 'Submitted' | 'Returned' | 'NeedsApproval' | 'Completed' | 'Cancelled' | 'Reassigned';
+// Enterprise HRMS task lifecycle:
+// Todo → InProgress → Submitted → [ReadyForReview] → Approved → Completed
+// Any → Blocked (dependency wait) | OnHold (business decision) | Cancelled (termination)
+// Archived (closed without completion)
+export type TaskStatus =
+  | 'Todo'              // Not started
+  | 'InProgress'        // Being worked on
+  | 'Blocked'           // Waiting for dependency or blocker resolution
+  | 'OnHold'            // Business decision to pause (manager decision)
+  | 'ReadyForReview'    // Employee ready for manager review (pre-approval handoff)
+  | 'Submitted'         // Employee submitted for approval (legacy workflow state)
+  | 'Returned'          // Rejected by manager, needs revision
+  | 'Approved'          // Manager approved, ready for completion
+  | 'Completed'         // Finished and paid out
+  | 'Cancelled'         // Terminated (bad hire, contract end, etc.)
+  | 'Reassigned'        // In transition to new owner
+  | 'Archived'          // Closed without completion (project end, deprioritized);
 
 export interface SubmissionDetails {
   completionSummary: string; // What was accomplished
