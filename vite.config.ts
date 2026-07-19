@@ -18,12 +18,16 @@ export default defineConfig({
     sourcemap: false,
     rollupOptions: {
       output: {
-        // Split stable vendor libraries into their own long-cacheable chunks
-        // so app-code changes don't invalidate the heavy dependencies.
-        manualChunks: {
-          react: ['react', 'react-dom', 'react-router-dom'],
-          mui: ['@mui/material', '@mui/icons-material'],
-          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+        manualChunks: (id) => {
+          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router-dom')) {
+            return 'react';
+          }
+          if (id.includes('node_modules/@mui')) {
+            return 'mui';
+          }
+          if (id.includes('node_modules/firebase')) {
+            return 'firebase';
+          }
         },
       },
     },
