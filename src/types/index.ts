@@ -568,3 +568,229 @@ export interface LeadActivity {
   addedBy: string;
   addedAt: string;
 }
+
+// ═══════════════════════════════════════════════════════════════════════
+// ENHANCED ATTENDANCE SYSTEM — Enterprise HRMS Standards
+// Supports: multiple sessions, flexible hours, shift-based, overnight shifts,
+// configurable policies, audit logging, and advanced calculations
+// ═══════════════════════════════════════════════════════════════════════
+
+/** Attendance session within a single day — enables multiple check-in/out pairs */
+export interface AttendanceSession {
+  id: string; // e.g., "session-1", "session-2"
+  checkInTime: string; // ISO timestamp
+  checkOutTime?: string; // ISO timestamp
+  durationMinutes?: number; // Calculated: checkout - checkin - breakDuration
+  breaks: Break[];
+}
+
+export interface Break {
+  id: string;
+  startTime: string; // ISO timestamp
+  endTime?: string; // ISO timestamp
+  durationMinutes?: number; // Calculated: endTime - startTime
+}
+
+/**
+ * Extended attendance record supporting:
+ * - Multiple sessions per day
+ * - Flexible working hours
+ * - Shift-based calculations
+ * - Overnight shifts
+ * - Configurable policies
+ */
+export interface EnhancedAttendanceRecord {
+  id: string; // uid_date
+  uid: string;
+  date: string; // YYYY-MM-DD
+
+  // Sessions and breaks
+  sessions: AttendanceSession[];
+
+  // Calculated metrics
+  totalWorkedMinutes: number; // Sum of all sessions minus breaks
+  totalBreakMinutes: number; // Sum of all breaks
+
+  // Status determination
+  status: AttendanceStatus;
+  statusReason?: string; // Why status was determined (e.g., "Late by 15 minutes", "Approved leave", "Overnight shift")
+
+  // Shift information
+  assignedShift?: EmployeeShiftAssignment;
+  isOvernightShift: boolean; // shift crosses midnight
+  shiftStartTime?: string; // HH:MM on this day
+  shiftEndTime?: string; // HH:MM (could be next day if overnight)
+
+  // Policy application
+  appliedPolicy?: AttendancePolicy;
+  gracePeriodApplied?: boolean;
+  gracePeriodMinutes?: number;
+
+  // Flexibility metrics
+  requiredWorkingMinutes?: number; // From policy or shift
+  isFlexibleHours?: boolean;
+
+  // Overtime and early departure
+  overtimeMinutes?: number; // Excess hours beyond required
+  earlyDepartureMinutes?: number; // Left before end time
+
+  // Holiday and leave handling
+  isHoliday?: boolean;
+  isWeekend?: boolean;
+  appliedLeaveRecord?: {
+    leaveId: string;
+    leaveType: LeaveType;
+    approvalStatus: LeaveStatus;
+  };
+
+  // Admin adjustments
+  manualAdjustment?: {
+    adjustedStatus: AttendanceStatus;
+    adjustedReason: string;
+    adjustedBy: string; // admin uid
+    adjustedAt: string;
+  };
+
+  // Audit trail
+  createdAt: string;
+  updatedAt: string;
+  editHistory?: AttendanceEditLog[];
+}
+
+/** Granular attendance status */
+export type AttendanceStatus =
+  | 'Present'           // Met all requirements
+  | 'Late'              // Exceeded grace period
+  | 'EarlyDeparture'    // Left before end time
+  | 'HalfDay'           // Partial day attendance
+  | 'Absent'            // No clock-in
+  | 'Overtime'          // Worked beyond required hours
+  | 'FlexibleMet'       // Flexible hours requirement met
+  | 'FlexibleNotMet'    // Flexible hours requirement not met
+  | 'Holiday'           // Assigned holiday
+  | 'Weekend'           // Weekend (if worked, treat as overtime)
+  | 'OnApprovedLeave'   // Covered by approved leave
+  | 'MissingCheckIn'    // No check-in recorded
+  | 'MissingCheckOut'   // No check-out recorded
+  | 'MultipleSession';  // Multiple check-in/out sessions
+
+/**
+ * Configurable attendance policy
+ * Allows different policies per employee or department
+ */
+export interface AttendancePolicy {
+  id: string;
+  name: string; // e.g., "Standard 9-5", "Flexible 8-hour", "Night Shift"
+  policyType: 'Fixed' | 'Flexible' | 'Rotational' | 'Night';
+
+  // Time requirements
+  requiredWorkingHoursPerDay: number; // e.g., 8.0
+  requiredWorkingHoursPerWeek: number; // e.g., 40.0
+  maximumOvertimeHoursPerDay?: number; // e.g., 4.0
+  maximumOvertimeHoursPerMonth?: number; // e.g., 40.0
+
+  // Grace and flexibility
+  gracePeriodMinutes: number; // e.g., 15 (not marked late within 15 mins)
+  allowFlexibleStartTime: boolean;
+  allowFlexibleEndTime: boolean;
+  minimumSessionDuration: number; // e.g., 30 minutes per session
+
+  // Breaks
+  autoBreakDeduction: boolean; // Auto-deduct lunch break
+  autoBreakDurationMinutes?: number; // e.g., 60
+  allowMultipleBreaks: boolean;
+  maxBreakDurationMinutes?: number; // e.g., 90
+
+  // Sessions
+  allowMultipleSessions: boolean;
+  maxSessionsPerDay?: number; // e.g., 3
+  minTimeBetweenSessions?: number; // in minutes, e.g., 15
+
+  // Check-out handling
+  autoCheckOutAfterMinutes?: number; // Auto check-out if not done (e.g., 12 hours)
+  autoCheckOutNotification?: boolean;
+
+  // Overtime
+  overtimeThresholdMinutes: number; // e.g., 480 (8 hours * 60)
+  overtimeCompensation: 'Pay' | 'COFF' | 'None'; // Compensatory Off or overtime pay
+
+  // Weekend/Holiday handling
+  weekendAsRegularDay: boolean; // Treat weekend work as regular
+  holidayRequiresApproval: boolean;
+
+  applicableRoles?: UserRole[];
+  applicableDepartments?: string[];
+
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AttendanceEditLog {
+  editedAt: string;
+  editedBy: string;
+  previousStatus: AttendanceStatus;
+  newStatus: AttendanceStatus;
+  reason?: string;
+}
+
+/** Attendance summary for period (day, week, month) */
+export interface AttendanceSummary {
+  period: 'day' | 'week' | 'month';
+  startDate: string;
+  endDate: string;
+
+  totalWorkingDays: number;
+  totalWorkedMinutes: number;
+  averageWorkingHoursPerDay: number;
+
+  presentCount: number;
+  lateCount: number;
+  earlyDepartureCount: number;
+  halfDayCount: number;
+  absentCount: number;
+  overtimeCount: number;
+
+  totalOvertimeMinutes: number;
+  totalEarlyDepartureMinutes: number;
+  totalLeaveMinutes: number;
+
+  attendancePercentage: number; // 0-100
+  onTimePercentage: number; // 0-100
+
+  holidays: number;
+  weekends: number;
+  approvedLeaves: number;
+}
+
+/** Employee time tracking view */
+export interface EmployeeTimeTrackingView {
+  date: string;
+  status: AttendanceStatus;
+
+  currentSessionActive: boolean;
+  currentSessionStartTime?: string;
+  currentSessionElapsedMinutes?: number;
+
+  totalWorkedMinutes: number;
+  remainingMinutes?: number; // Hours still needed for the day
+
+  sessions: {
+    index: number;
+    startTime: string;
+    endTime?: string;
+    workedMinutes: number;
+  }[];
+
+  breaks: {
+    startTime: string;
+    endTime?: string;
+    durationMinutes?: number;
+  }[];
+
+  shift: {
+    type: ShiftType;
+    startTime: string;
+    endTime: string;
+    requiredHours: number;
+  };
+}
