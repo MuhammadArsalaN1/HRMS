@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { isPrimaryAdmin } from '@/utils/payrollUtils';
 import ExecutivePayrollDashboard from '@/components/ExecutivePayrollDashboard';
 import SalaryManagement from '@/components/SalaryManagement';
+import PayrollGeneration from '@/components/PayrollGeneration';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -66,6 +67,11 @@ const PayrollManagement: React.FC = () => {
             id="payroll-tab-1"
             aria-controls="payroll-tabpanel-1"
           />
+          <Tab
+            label="Generate Payroll"
+            id="payroll-tab-2"
+            aria-controls="payroll-tabpanel-2"
+          />
         </Tabs>
       </Card>
 
@@ -75,6 +81,10 @@ const PayrollManagement: React.FC = () => {
 
       <TabPanel value={tabValue} index={1}>
         <SalaryManagement />
+      </TabPanel>
+
+      <TabPanel value={tabValue} index={2}>
+        <PayrollGeneration />
       </TabPanel>
     </Box>
   );
