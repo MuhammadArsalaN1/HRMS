@@ -4,10 +4,10 @@ import { Salary, Payslip, User, SalaryIncrement } from '@/types';
 import { getMonthlyAttendance } from '@/services/attendanceService';
 
 /**
- * Check if caller has permission to access salary data
- * Admin: full access
- * Employee: can only view own salary
- * Manager/Team Lead: no access to salary amounts (unless explicitly permitted)
+ * Check if caller has permission to access salary data.
+ * Mirrors Firestore rules:
+ * - Admin: full read/write access
+ * - Manager/Team Lead/Employee: can view own salary only, no write access
  */
 const checkSalaryPermission = async (
   callerUid: string,
@@ -24,22 +24,12 @@ const checkSalaryPermission = async (
   // Admin has full access
   if (callerRole === 'Admin') return true;
 
-  // Employee can only access their own salary
-  if (callerRole === 'Employee') {
-    if (accessType === 'read') {
-      return callerUid === targetUid;
-    }
-    if (accessType === 'write') {
-      return false; // Employees cannot modify salary
-    }
+  // All other roles: can read own salary only, cannot write
+  if (accessType === 'read') {
+    return callerUid === targetUid;
   }
 
-  // Manager/Team Lead: no direct access to salary amounts
-  // (would need explicit permissions in user.permissions)
-  if (callerRole === 'Manager' || callerRole === 'Team Lead') {
-    return false; // Blocked by default
-  }
-
+  // No one except Admin can write
   return false;
 };
 
