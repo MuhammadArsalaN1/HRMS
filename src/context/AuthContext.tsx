@@ -30,20 +30,28 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    console.log('[AuthContext] Setting up auth state listener');
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      console.log('[AuthContext] Auth state changed:', user ? `User: ${user.email}` : 'No user');
+
       if (user) {
         try {
           // Fetch user data from Firestore
           const userDoc = await getDoc(doc(db, 'users', user.uid));
           if (userDoc.exists()) {
+            console.log('[AuthContext] User data loaded from Firestore');
             setCurrentUser(userDoc.data() as User);
+          } else {
+            console.log('[AuthContext] User data not found in Firestore');
           }
           setFirebaseUser(user);
         } catch (err) {
-          console.error('Error fetching user data:', err);
+          console.error('[AuthContext] Error fetching user data:', err);
           setError('Failed to load user data');
         }
       } else {
+        console.log('[AuthContext] No authenticated user');
         setCurrentUser(null);
         setFirebaseUser(null);
       }

@@ -13,6 +13,9 @@ export default defineConfig({
     port: 3000,
     open: true,
   },
+  esbuild: {
+    logOverride: { 'this-is-undefined-in-esm': 'silent' },
+  },
   build: {
     outDir: 'dist',
     sourcemap: false,
