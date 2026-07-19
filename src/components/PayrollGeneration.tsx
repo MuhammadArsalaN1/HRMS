@@ -41,6 +41,7 @@ import {
 import { getAllEmployees } from '@/services/employeeService';
 import { getAttendanceSummary } from '@/services/enhancedAttendanceService';
 import { isPrimaryAdmin, formatCurrency, formatPayrollPeriod, getCurrentPayrollPeriod } from '@/utils/payrollUtils';
+import PayrollSummaryCard from './PayrollSummaryCard';
 import { User, EmployeePayroll } from '@/types';
 
 const PAYROLL_STEPS = ['Select Period', 'Preview Calculations', 'Generate', 'Approve', 'Publish'];
@@ -316,58 +317,33 @@ const PayrollGeneration: React.FC = () => {
           </Grid>
 
           <Box sx={{ mb: 3 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                Employees ({state.selectedEmployees.size}/{state.employees.length})
+                Payroll Summary & Selection
               </Typography>
-              <Button
-                size="small"
-                onClick={() => handleSelectAll(true)}
-              >
-                Select All
-              </Button>
-              <Button
-                size="small"
-                onClick={() => handleSelectAll(false)}
-              >
-                Deselect All
-              </Button>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => handleSelectAll(true)}
+                >
+                  Select All
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => handleSelectAll(false)}
+                >
+                  Deselect All
+                </Button>
+              </Box>
             </Box>
 
-            <TableContainer sx={{ maxHeight: '400px', overflow: 'auto' }}>
-              <Table size="small">
-                <TableHead sx={{ position: 'sticky', top: 0, bgcolor: '#f5f5f5' }}>
-                  <TableRow>
-                    <TableCell>
-                      <input
-                        type="checkbox"
-                        checked={state.selectedEmployees.size === state.employees.length}
-                        onChange={(e) => handleSelectAll(e.target.checked)}
-                      />
-                    </TableCell>
-                    <TableCell>Employee</TableCell>
-                    <TableCell align="right">Base Salary</TableCell>
-                    <TableCell>Role</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {state.employees.map((emp) => (
-                    <TableRow key={emp.uid}>
-                      <TableCell>
-                        <input
-                          type="checkbox"
-                          checked={state.selectedEmployees.has(emp.uid)}
-                          onChange={(e) => handleSelectEmployee(emp.uid, e.target.checked)}
-                        />
-                      </TableCell>
-                      <TableCell>{emp.fullName}</TableCell>
-                      <TableCell align="right">{formatCurrency(emp.salary || 0)}</TableCell>
-                      <TableCell>{emp.role}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <PayrollSummaryCard
+              employees={state.employees}
+              selectedEmployees={state.selectedEmployees}
+              onSelectEmployee={handleSelectEmployee}
+            />
           </Box>
 
           <Box sx={{ display: 'flex', gap: 2 }}>
