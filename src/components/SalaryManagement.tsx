@@ -66,7 +66,7 @@ const SalaryManagement: React.FC = () => {
         setLoading(true);
         const users = await getAllEmployees();
         const activeEmployees = users.filter(
-          (u) => u.status === 'active' && u.role !== 'Admin'
+          (u) => u.status === 'active'
         );
         setEmployees(activeEmployees);
       } catch (err: any) {

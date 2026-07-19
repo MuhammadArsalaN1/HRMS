@@ -79,10 +79,11 @@ const PayrollGeneration: React.FC = () => {
       try {
         setLoading(true);
         const users = await getAllEmployees();
+        const activeUsers = users.filter((u) => u.status === 'active');
         setState((prev) => ({
           ...prev,
-          employees: users.filter((u) => u.status === 'active'),
-          selectedEmployees: new Set(users.filter((u) => u.status === 'active').map((u) => u.uid)),
+          employees: activeUsers,
+          selectedEmployees: new Set(activeUsers.map((u) => u.uid)),
         }));
       } catch (err: any) {
         setState((prev) => ({ ...prev, error: 'Failed to load employees' }));
