@@ -835,6 +835,55 @@ service cloud.firestore {
     }
 
     // ═══════════════════════════════════════════════════════════════════════
+    // ENHANCED ATTENDANCE — Enterprise HRMS Standards
+    // Supports: multiple sessions, flexible hours, overnight shifts, policies
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /enhancedAttendance/{attId} {
+      // READ: Owner + Admin/Manager/Team Lead (oversight)
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        isManager(request.auth.uid) ||
+        isTeamLead(request.auth.uid) ||
+        (resource != null && request.auth.uid == resource.data.uid) ||
+        (resource == null && attId.matches(request.auth.uid + '_.*'))
+      );
+
+      // CREATE & UPDATE: User manages own attendance, Admin can create/update any
+      allow create, update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        (
+          request.auth.uid == request.resource.data.uid ||
+          isAdmin(request.auth.uid)
+        ) &&
+        request.resource.data.uid != null &&
+        request.resource.data.date != null &&
+        request.resource.data.sessions != null;
+
+      // DELETE: Admin only, with audit reason
+      allow delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ATTENDANCE POLICIES — Configurable per org/department
+    // ═══════════════════════════════════════════════════════════════════════
+
+    match /attendancePolicies/{policyId} {
+      // READ: All authenticated users can read policies
+      allow read: if isAuthenticated() && isApproved(request.auth.uid);
+
+      // WRITE: Admin only
+      allow create, update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid) &&
+        request.resource.data.name != null &&
+        request.resource.data.policyType != null &&
+        request.resource.data.requiredWorkingHoursPerDay >= 0;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
     // DEFAULT: DENY ALL
     // ═══════════════════════════════════════════════════════════════════════
 
