@@ -53,6 +53,12 @@ service cloud.firestore {
       return request.auth.uid == uid;
     }
 
+    // Primary Administrator check — only arsalanch336@gmail.com
+    // Exclusive authority for all payroll operations
+    function isPrimaryAdmin(uid) {
+      return getUserData(uid).get('email', '').lower() == 'arsalanch336@gmail.com';
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // CRITICAL FIX: SIGNUP BOOTSTRAP
     // Allow user to create/write their own initial user document during signup
@@ -881,6 +887,62 @@ service cloud.firestore {
         request.resource.data.name != null &&
         request.resource.data.policyType != null &&
         request.resource.data.requiredWorkingHoursPerDay >= 0;
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PAYROLL MANAGEMENT — Primary Administrator Exclusive
+    // ═══════════════════════════════════════════════════════════════════════
+
+    // Payroll Periods — Primary Admin only
+    match /payrollPeriods/{periodId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && isPrimaryAdmin(request.auth.uid);
+      allow create, update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isPrimaryAdmin(request.auth.uid) &&
+        request.resource.data.year != null &&
+        request.resource.data.month != null &&
+        request.resource.data.status != null;
+    }
+
+    // Salary History — Primary Admin only
+    match /salaryHistory/{recordId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && isPrimaryAdmin(request.auth.uid);
+      allow create, update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isPrimaryAdmin(request.auth.uid) &&
+        request.resource.data.uid != null &&
+        request.resource.data.baseSalary > 0 &&
+        request.resource.data.changedBy != null;
+      allow delete: if false; // Audit trail immutable
+    }
+
+    // Employee Payroll — Primary Admin + own data read-only
+    match /employeePayroll/{payrollId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isPrimaryAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.uid // Employee can view own payroll only
+      );
+
+      allow create, update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isPrimaryAdmin(request.auth.uid) &&
+        request.resource.data.uid != null &&
+        request.resource.data.payrollPeriod != null &&
+        request.resource.data.baseSalary >= 0 &&
+        request.resource.data.generatedBy != null;
+
+      allow delete: if false; // Payroll immutable
+    }
+
+    // Payroll Audit Logs — Primary Admin only
+    match /payrollAuditLogs/{logId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && isPrimaryAdmin(request.auth.uid);
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isPrimaryAdmin(request.auth.uid) &&
+        request.resource.data.action != null &&
+        request.resource.data.timestamp != null;
+      allow update, delete: if false; // Audit trail immutable
     }
 
     // ═══════════════════════════════════════════════════════════════════════
