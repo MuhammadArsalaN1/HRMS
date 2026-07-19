@@ -1,17 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Container, Box, Grid, Card, Typography, Button, CircularProgress } from '@mui/material';
+import { Container, Box, Grid, Card, Typography, Button, CircularProgress, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Chip } from '@mui/material';
 import {
   People as PeopleIcon,
   TrendingUp as TrendingUpIcon,
   WarningAmber as WarningIcon,
   HourglassTop as PendingIcon,
+  Assignment as TaskIcon,
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { useTaskDetails } from '@/context/TaskDetailsContext';
 import { getAdminStats, AdminStats } from '@/services/statsService';
 import { MAIN_ADMIN_EMAIL } from '@/constants/config';
 import LatestSalarySlipWidget from '@/components/LatestSalarySlipWidget';
 import LeadPipelineWidget from '@/components/LeadPipelineWidget';
+import { Task } from '@/types';
+import { getDocs, query, collection, limit } from 'firebase/firestore';
+import { db } from '@/firebase/config';
 
 const DashboardCard: React.FC<{
   title: string;
@@ -48,16 +53,29 @@ const DashboardCard: React.FC<{
 const AdminDashboard: React.FC = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
+  const { openTaskDetails } = useTaskDetails();
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [recentTasks, setRecentTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tasksLoading, setTasksLoading] = useState(true);
 
   const isMainAdmin = currentUser?.email?.toLowerCase() === MAIN_ADMIN_EMAIL;
 
   useEffect(() => {
     getAdminStats()
       .then(setStats)
-      .catch((e) => console.error('Failed to load admin stats:', e))
+      .catch((e: any) => console.error('Failed to load admin stats:', e))
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    getDocs(query(collection(db, 'tasks'), limit(10)))
+      .then((snapshot) => {
+        const tasks = snapshot.docs.map((doc) => doc.data() as Task);
+        setRecentTasks(tasks.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+      })
+      .catch((error: any) => console.error('Failed to load tasks:', error))
+      .finally(() => setTasksLoading(false));
   }, []);
 
   const cell = (value: number | undefined) =>
@@ -141,6 +159,81 @@ const AdminDashboard: React.FC = () => {
 
         <Grid item xs={12} md={6}>
           <LeadPipelineWidget />
+        </Grid>
+
+        <Grid item xs={12}>
+          <Card sx={{ p: 3 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+              <TaskIcon sx={{ mr: 2, color: '#E91E63', fontSize: 28 }} />
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                Recent Tasks
+              </Typography>
+            </Box>
+            {tasksLoading ? (
+              <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}>
+                <CircularProgress />
+              </Box>
+            ) : recentTasks.length === 0 ? (
+              <Typography variant="body2" color="textSecondary" sx={{ textAlign: 'center', p: 2 }}>
+                No tasks in the system.
+              </Typography>
+            ) : (
+              <TableContainer>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: '#f5f5f5' }}>
+                      <TableCell>Task</TableCell>
+                      <TableCell>Status</TableCell>
+                      <TableCell>Priority</TableCell>
+                      <TableCell>Project</TableCell>
+                      <TableCell align="right">Due Date</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {recentTasks.map((task) => (
+                      <TableRow
+                        key={task.id}
+                        hover
+                        onClick={() => openTaskDetails(task)}
+                        sx={{ cursor: 'pointer', '&:hover': { bgcolor: '#fafafa' } }}
+                      >
+                        <TableCell sx={{ fontWeight: 500, maxWidth: 200 }}>{task.title}</TableCell>
+                        <TableCell>
+                          <Chip label={task.status} size="small" variant="outlined" />
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            label={task.priority || 'Medium'}
+                            size="small"
+                            sx={{
+                              bgcolor:
+                                task.priority === 'High'
+                                  ? '#ff5252'
+                                  : task.priority === 'Low'
+                                    ? '#4caf50'
+                                    : '#ff9800',
+                              color: '#fff',
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell>{task.projectName || '—'}</TableCell>
+                        <TableCell align="right">
+                          {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : '—'}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+            {recentTasks.length > 0 && (
+              <Box sx={{ mt: 2, textAlign: 'center' }}>
+                <Button variant="text" onClick={() => navigate('/task-management')}>
+                  View Task Management
+                </Button>
+              </Box>
+            )}
+          </Card>
         </Grid>
       </Grid>
     </Container>
