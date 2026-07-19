@@ -83,9 +83,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     try {
       setIsSaving(true);
       setError(null);
-      console.log('Saving task:', { taskId: task.id, editData, currentUserId: currentUser.uid });
       await editTask(task.id, editData, currentUser.uid);
-      console.log('Task saved successfully');
       setIsEditMode(false);
       onTaskUpdated?.();
     } catch (err: any) {
@@ -106,9 +104,7 @@ const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     try {
       setIsSaving(true);
       setError(null);
-      console.log('Deleting task:', { taskId: task.id, currentUserId: currentUser.uid });
       await deleteTask(task.id, currentUser.uid);
-      console.log('Task deleted successfully');
       onTaskUpdated?.();
       onClose();
     } catch (err: any) {
