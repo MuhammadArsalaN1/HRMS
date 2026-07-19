@@ -40,6 +40,7 @@ import {
   TrendingUp as LeadIcon,
 } from '@mui/icons-material';
 import { useAuth } from '@/context/AuthContext';
+import GlobalTaskDetailsModal from '@/components/GlobalTaskDetailsModal';
 import { MAIN_ADMIN_EMAIL } from '@/constants/config';
 
 const DRAWER_WIDTH = 260;
@@ -323,6 +324,9 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
         <Toolbar /> {/* spacer for fixed AppBar */}
         {children}
       </Box>
+
+      {/* Global Task Details Modal - accessible from anywhere */}
+      <GlobalTaskDetailsModal />
     </Box>
   );
 };

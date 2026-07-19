@@ -4,6 +4,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { CssBaseline } from '@mui/material';
 import { theme } from '@/styles/theme';
 import { AuthProvider } from '@/context/AuthContext';
+import { TaskDetailsProvider } from '@/context/TaskDetailsContext';
 import AppRoutes from '@/routes';
 import ErrorBoundary from '@/components/ErrorBoundary';
 
@@ -14,7 +15,9 @@ const App: React.FC = () => {
         <CssBaseline />
         <Router>
           <AuthProvider>
-            <AppRoutes />
+            <TaskDetailsProvider>
+              <AppRoutes />
+            </TaskDetailsProvider>
           </AuthProvider>
         </Router>
       </ThemeProvider>
