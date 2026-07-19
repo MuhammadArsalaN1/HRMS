@@ -499,9 +499,14 @@ service cloud.firestore {
     match /auditLogs/{logId} {
       allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
         isAdmin(request.auth.uid) ||
-        request.auth.uid == resource.data.userId
+        request.auth.uid == resource.data.uid
       );
-      allow create: if isAuthenticated() && isApproved(request.auth.uid);
+      // Prevent spoofing: bind uid to authenticated user, require action + timestamp
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.action != null &&
+        request.resource.data.timestamp != null;
     }
 
     match /accessControl/{aclId} {
