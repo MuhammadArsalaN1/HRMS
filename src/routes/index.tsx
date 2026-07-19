@@ -22,6 +22,7 @@ const Attendance = lazy(() => import('@/pages/Attendance'));
 const Leave = lazy(() => import('@/pages/Leave'));
 const WorkLog = lazy(() => import('@/pages/WorkLog'));
 const Salary = lazy(() => import('@/pages/Salary'));
+const SalarySlips = lazy(() => import('@/pages/SalarySlips'));
 const EmployeeManagement = lazy(() => import('@/pages/EmployeeManagement'));
 const Approvals = lazy(() => import('@/pages/Approvals'));
 const ManagerProductivity = lazy(() => import('@/pages/ManagerProductivity'));
@@ -166,6 +167,15 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <Salary />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/salary-slips"
+        element={
+          <ProtectedRoute>
+            <SalarySlips />
           </ProtectedRoute>
         }
       />
