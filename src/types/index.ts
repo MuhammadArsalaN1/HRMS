@@ -27,6 +27,8 @@ export interface User {
   approvalStatus: 'approved' | 'pending' | 'rejected';
   permissions: Permission[];
   shiftAssignment?: EmployeeShiftAssignment; // set by Admin; drives salary calculation
+  // Primary Administrator flag — only arsalanch336@gmail.com should have this
+  isPrimaryAdmin?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -794,3 +796,147 @@ export interface EmployeeTimeTrackingView {
     requiredHours: number;
   };
 }
+
+// ═══════════════════════════════════════════════════════════════════════
+// PAYROLL MANAGEMENT — Enterprise HRMS Payroll System
+// Primary Administrator Exclusive: arsalanch336@gmail.com
+// ═══════════════════════════════════════════════════════════════════════
+
+/** Salary history record with effective dates and audit trail */
+export interface SalaryRecord {
+  id: string; // salary_history_uid_timestamp
+  uid: string;
+  baseSalary: number;
+  effectiveDate: string; // Date this salary becomes effective
+  previousBaseSalary?: number;
+  reason?: string; // Why salary was changed
+  changedBy: string; // UID of primary admin who made change
+  changedAt: string; // ISO timestamp
+}
+
+/** Payroll period tracking */
+export type PayrollPeriodStatus = 'Draft' | 'Generated' | 'Approved' | 'Published' | 'Locked' | 'Paid';
+
+export interface PayrollPeriod {
+  id: string; // payroll_YYYY_MM
+  year: number;
+  month: number;
+  status: PayrollPeriodStatus;
+  startDate: string;
+  endDate: string;
+  generatedAt?: string;
+  generatedBy?: string; // Primary admin UID
+  approvedAt?: string;
+  approvedBy?: string;
+  publishedAt?: string;
+  lockedAt?: string;
+  paidAt?: string;
+  totalEmployees: number;
+  totalPayroll: number;
+  metadata?: Record<string, any>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Individual payroll record for employee in a period */
+export interface EmployeePayroll {
+  id: string; // payroll_uid_YYYY_MM
+  uid: string;
+  payrollPeriod: string; // Reference to PayrollPeriod.id
+  year: number;
+  month: number;
+
+  // Salary components
+  baseSalary: number;
+  allowances: Record<string, number>; // e.g., { housing: 5000, transport: 2000 }
+  bonuses: Record<string, number>; // e.g., { performance: 10000 }
+  overtime: number; // Overtime pay
+
+  // Deductions
+  standardDeductions: Record<string, number>; // e.g., { tax: 3000, insurance: 500 }
+  lateDeduction: number; // Based on late marks
+  leaveDeduction: number; // Based on approved/unapproved leave
+  otherDeductions: Record<string, number>;
+
+  // Calculated fields
+  grossSalary: number; // Base + allowances + bonuses + overtime
+  totalDeductions: number;
+  netSalary: number;
+
+  // Attendance breakdown
+  attendanceData?: {
+    scheduledDays: number;
+    presentDays: number;
+    lateDays: number;
+    absentDays: number;
+    leaveApproved: number;
+    leaveUnapproved: number;
+    dailyRate: number;
+  };
+
+  // Status tracking
+  status: 'Draft' | 'Finalized' | 'Locked' | 'Paid';
+  finalizedAt?: string;
+  lockedAt?: string;
+  paidAt?: string;
+
+  // Audit trail
+  generatedBy: string; // Primary admin UID
+  generatedAt: string;
+  version: number; // For regeneration tracking
+  previousVersion?: string; // Reference to previous version if regenerated
+  regeneratedReason?: string;
+}
+
+/** Payroll dashboard statistics for primary admin */
+export interface PayrollDashboardStats {
+  totalEmployees: number;
+  totalActivePayroll: number;
+  currentPayrollMonth: string; // "2026-07"
+
+  // Period statistics
+  pendingPayroll: number; // Draft status count
+  generatedPayroll: number; // Generated + Approved + Published
+  paidPayroll: number; // Paid status count
+
+  // Financial
+  payrollThisMonth: number; // Net salary sum for current month
+  totalMonthlySalaryLiability: number; // Base salary sum
+  upcomingPayrollDate?: string;
+
+  // Breakdown by role
+  byRole: Record<UserRole, { count: number; totalSalary: number }>;
+
+  // Recent activity
+  lastPayrollDate?: string;
+  lastPayrollGeneratedBy?: string;
+  nextPayrollDate?: string;
+}
+
+/** Payroll audit log entry */
+export interface PayrollAuditLog {
+  id: string;
+  timestamp: string;
+  action: PayrollAuditAction;
+  actorUid: string; // Primary admin UID
+  affectedUid?: string; // Employee UID if employee-specific
+  payrollPeriod?: string;
+  details?: Record<string, any>;
+  changesBefore?: Record<string, any>;
+  changesAfter?: Record<string, any>;
+}
+
+export type PayrollAuditAction =
+  | 'SalarySet'
+  | 'SalaryUpdated'
+  | 'SalaryHistory'
+  | 'PayrollGenerated'
+  | 'PayrollApproved'
+  | 'PayrollPublished'
+  | 'PayrollLocked'
+  | 'PayrollUnlocked'
+  | 'PayrollRegenerated'
+  | 'PayrollCancelled'
+  | 'SalarySlipGenerated'
+  | 'SalarySlipDownloaded'
+  | 'PayrollSettlement';
