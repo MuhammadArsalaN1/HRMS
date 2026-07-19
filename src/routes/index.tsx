@@ -30,6 +30,7 @@ const VerifyPayslip = lazy(() => import('@/pages/VerifyPayslip'));
 const AdminOversight = lazy(() => import('@/pages/AdminOversight'));
 const LeadManagement = lazy(() => import('@/pages/LeadManagement'));
 const DemoUsers = lazy(() => import('@/pages/DemoUsers'));
+const PayrollManagement = lazy(() => import('@/pages/PayrollManagement'));
 
 const PageLoader: React.FC = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
@@ -276,6 +277,18 @@ const AppRoutes: React.FC = () => {
           <ProtectedRoute>
             <PermissionGuard requireAdmin>
               <DemoUsers />
+            </PermissionGuard>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Primary Admin only: Payroll Management */}
+      <Route
+        path="/payroll"
+        element={
+          <ProtectedRoute>
+            <PermissionGuard requireAdmin>
+              <PayrollManagement />
             </PermissionGuard>
           </ProtectedRoute>
         }

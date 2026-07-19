@@ -38,6 +38,7 @@ import {
   AssignmentInd as ProductivityIcon,
   Visibility as OversightIcon,
   TrendingUp as LeadIcon,
+  AccountBalance as PayrollIcon,
 } from '@mui/icons-material';
 import { useAuth } from '@/context/AuthContext';
 import GlobalTaskDetailsModal from '@/components/GlobalTaskDetailsModal';
@@ -71,6 +72,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Admin Oversight', path: '/admin-oversight', icon: <OversightIcon />, roles: ['Admin'] },
   { label: 'Leads', path: '/leads', icon: <LeadIcon />, roles: ['Admin'] },
   { label: 'Employees', path: '/employees', icon: <ManageAccountsIcon />, roles: ['Admin'] },
+  { label: 'Payroll Management', path: '/payroll', icon: <PayrollIcon />, mainAdminOnly: true },
   { label: 'Approvals', path: '/approvals', icon: <HowToRegIcon />, roles: ['Admin'] },
   { label: 'Register Employee', path: '/register-employee', icon: <PersonAddIcon />, roles: ['Admin'] },
   { label: 'Demo Users', path: '/demo-users', icon: <GroupsIcon />, roles: ['Admin'] },
