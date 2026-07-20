@@ -64,7 +64,7 @@ const SalaryManagement: React.FC = () => {
     const loadEmployees = async () => {
       try {
         setLoading(true);
-        const users = await getAllEmployees();
+        const users = await getAllEmployees(firebaseUser?.uid); // SECURITY: Pass callerUid for permission filtering
         const activeEmployees = users.filter(
           (u) => u.status === 'active'
         );

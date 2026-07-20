@@ -79,7 +79,7 @@ const WorkLog: React.FC = () => {
 
       if (canReviewLogs) {
         const [logsAll, users] = await Promise.all([
-          getAllWorkLogs(),
+          getAllWorkLogs(firebaseUser.uid), // SECURITY: Pass callerUid for permission filtering
           getDocs(query(collection(db, 'users'), where('role', 'in', ['Employee', 'Manager', 'Team Lead']))),
         ]);
         setAllLogs(logsAll);

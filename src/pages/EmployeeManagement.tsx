@@ -80,13 +80,13 @@ const EmployeeManagement: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      setEmployees(await getAllEmployees());
+      setEmployees(await getAllEmployees(firebaseUser?.uid)); // SECURITY: Pass callerUid for permission filtering
     } catch (err: any) {
       setError(err.message || 'Failed to load employees');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [firebaseUser?.uid]);
 
   useEffect(() => {
     if (isAdmin) load();

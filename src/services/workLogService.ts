@@ -1,5 +1,6 @@
 import { db } from '@/firebase/config';
 import { collection, doc, setDoc, getDocs, query, where, updateDoc } from 'firebase/firestore';
+import { getEmployee } from '@/services/employeeService';
 
 export interface WorkLog {
   id: string;
@@ -17,6 +18,33 @@ export interface WorkLog {
 }
 
 const todayStr = () => new Date().toISOString().split('T')[0];
+
+/**
+ * SECURITY: Check if caller can view a work log
+ * - Admin: can see all work logs
+ * - Manager/Team Lead: can see own department work logs
+ * - Employee: can see only own work logs
+ */
+const canViewWorkLog = async (callerUid: string, workLog: WorkLog): Promise<boolean> => {
+  if (callerUid === workLog.uid) return true;
+
+  try {
+    const caller = await getEmployee(callerUid);
+    if (!caller) return false;
+
+    if (caller.role === 'Admin') return true;
+
+    if (caller.role === 'Manager' || caller.role === 'Team Lead') {
+      const owner = await getEmployee(workLog.uid);
+      return owner ? caller.department === owner.department : false;
+    }
+
+    return false;
+  } catch (error) {
+    console.error('Error checking work log view permission:', error);
+    return false;
+  }
+};
 
 /**
  * Submit or update a daily work log.
@@ -71,12 +99,44 @@ export const getPendingWorkLogs = async (teamMemberUids: string[]): Promise<Work
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 };
 
-/** Full org-wide work log history (admin oversight view). */
-export const getAllWorkLogs = async (): Promise<WorkLog[]> => {
+/**
+ * Get all work logs with permission filtering
+ * SECURITY: Applies role-based filtering
+ * - Admin: sees all work logs
+ * - Manager/Team Lead: sees department work logs
+ * - Employee: sees only own work logs
+ */
+export const getAllWorkLogs = async (callerUid?: string): Promise<WorkLog[]> => {
   const snapshot = await getDocs(collection(db, 'workLogs'));
-  return snapshot.docs
+  const logs = snapshot.docs
     .map((d) => d.data() as WorkLog)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+  if (!callerUid) return logs; // Fallback: return all (for backwards compatibility)
+
+  try {
+    const caller = await getEmployee(callerUid);
+    if (!caller) throw new Error('Caller not found');
+
+    // Admin sees all work logs
+    if (caller.role === 'Admin') return logs;
+
+    // Manager/Team Lead: filter to own department
+    if (caller.role === 'Manager' || caller.role === 'Team Lead') {
+      const filtered: WorkLog[] = [];
+      for (const log of logs) {
+        const canView = await canViewWorkLog(callerUid, log);
+        if (canView) filtered.push(log);
+      }
+      return filtered;
+    }
+
+    // Employee: see only own work logs
+    return logs.filter((l) => l.uid === callerUid);
+  } catch (error) {
+    console.error('Error fetching all work logs:', error);
+    return [];
+  }
 };
 
 /**

@@ -101,9 +101,9 @@ const Leave: React.FC = () => {
       setBalance(b);
       if (isAdmin) {
         const [all, users, summaries] = await Promise.all([
-          getAllLeaves(),
+          getAllLeaves(firebaseUser.uid), // SECURITY: Pass callerUid for permission filtering
           getDocs(query(collection(db, 'users'), where('role', 'in', ['Employee', 'Manager', 'Team Lead']))),
-          getAllLeaveUsageSummaries(),
+          getAllLeaveUsageSummaries(firebaseUser.uid), // SECURITY: Pass callerUid for permission filtering
         ]);
         setAllLeaves(all);
         setAllUsers(users.docs.map((d) => d.data() as User));

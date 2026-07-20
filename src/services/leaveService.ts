@@ -1,7 +1,35 @@
 import { db } from '@/firebase/config';
 import { collection, doc, setDoc, getDoc, getDocs, query, where, updateDoc } from 'firebase/firestore';
-import { LeaveRequest, LeaveType, LeaveStatus } from '@/types';
+import { LeaveRequest, LeaveType, LeaveStatus, User } from '@/types';
 import { logAction } from '@/services/auditService';
+import { getEmployee } from '@/services/employeeService';
+
+/**
+ * SECURITY: Check if caller can view a leave request
+ * - Admin: can see all leaves
+ * - Manager/Team Lead: can see own department leaves
+ * - Employee: can see only own leaves
+ */
+const canViewLeaveRequest = async (callerUid: string, leaveRequest: LeaveRequest): Promise<boolean> => {
+  if (callerUid === leaveRequest.uid) return true;
+
+  try {
+    const caller = await getEmployee(callerUid);
+    if (!caller) return false;
+
+    if (caller.role === 'Admin') return true;
+
+    if (caller.role === 'Manager' || caller.role === 'Team Lead') {
+      const requester = await getEmployee(leaveRequest.uid);
+      return requester ? caller.department === requester.department : false;
+    }
+
+    return false;
+  } catch (error) {
+    console.error('Error checking leave view permission:', error);
+    return false;
+  }
+};
 
 /**
  * Calculate number of days between two dates (inclusive), accounting for half-days.
@@ -161,19 +189,81 @@ export const getPendingLeavesForManager = async (departmentEmployeeUids: string[
 };
 
 /**
- * Get all pending leave requests (admin view).
+ * Get pending leave requests with permission filtering
+ * SECURITY: Applies role-based filtering
+ * - Admin: sees all pending leaves
+ * - Manager/Team Lead: sees department pending leaves
+ * - Employee: gets error (no permission)
  */
-export const getAllPendingLeaves = async (): Promise<LeaveRequest[]> => {
+export const getAllPendingLeaves = async (callerUid?: string): Promise<LeaveRequest[]> => {
   const snapshot = await getDocs(query(collection(db, 'leaveRequests'), where('status', '==', 'Pending')));
-  return snapshot.docs.map((d) => d.data() as LeaveRequest);
+  const leaves = snapshot.docs.map((d) => d.data() as LeaveRequest);
+
+  if (!callerUid) return leaves; // Fallback: return all (for backwards compatibility)
+
+  try {
+    const caller = await getEmployee(callerUid);
+    if (!caller) throw new Error('Caller not found');
+
+    // Admin sees all pending leaves
+    if (caller.role === 'Admin') return leaves;
+
+    // Manager/Team Lead: filter to own department
+    if (caller.role === 'Manager' || caller.role === 'Team Lead') {
+      const filtered: LeaveRequest[] = [];
+      for (const leave of leaves) {
+        const canView = await canViewLeaveRequest(callerUid, leave);
+        if (canView) filtered.push(leave);
+      }
+      return filtered;
+    }
+
+    // Employee: no access
+    return [];
+  } catch (error) {
+    console.error('Error fetching pending leaves:', error);
+    return [];
+  }
 };
 
-/** Full org-wide leave history (admin view). */
-export const getAllLeaves = async (): Promise<LeaveRequest[]> => {
+/**
+ * Get all leave requests with permission filtering
+ * SECURITY: Applies role-based filtering
+ * - Admin: sees all leaves
+ * - Manager/Team Lead: sees department leaves
+ * - Employee: sees only own leaves
+ */
+export const getAllLeaves = async (callerUid?: string): Promise<LeaveRequest[]> => {
   const snapshot = await getDocs(collection(db, 'leaveRequests'));
-  return snapshot.docs
+  const leaves = snapshot.docs
     .map((d) => d.data() as LeaveRequest)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  if (!callerUid) return leaves; // Fallback: return all (for backwards compatibility)
+
+  try {
+    const caller = await getEmployee(callerUid);
+    if (!caller) throw new Error('Caller not found');
+
+    // Admin sees all leaves
+    if (caller.role === 'Admin') return leaves;
+
+    // Manager/Team Lead: filter to own department
+    if (caller.role === 'Manager' || caller.role === 'Team Lead') {
+      const filtered: LeaveRequest[] = [];
+      for (const leave of leaves) {
+        const canView = await canViewLeaveRequest(callerUid, leave);
+        if (canView) filtered.push(leave);
+      }
+      return filtered;
+    }
+
+    // Employee: see only own leaves
+    return leaves.filter((l) => l.uid === callerUid);
+  } catch (error) {
+    console.error('Error fetching all leaves:', error);
+    return [];
+  }
 };
 
 /**
@@ -233,9 +323,15 @@ export const getLeaveUsageSummary = async (uid: string): Promise<LeaveUsageSumma
   return computeUsageSummary(leaves, customQuota || DEFAULT_LEAVE_QUOTAS);
 };
 
-/** Category-wise usage for every employee at once (admin overview) — one batch fetch, not N+1. */
-export const getAllLeaveUsageSummaries = async (): Promise<Record<string, LeaveUsageSummary>> => {
-  const [allLeaves, quotaSnap] = await Promise.all([getAllLeaves(), getDocs(collection(db, 'leaveQuotas'))]);
+/**
+ * Category-wise usage for every employee at once (admin overview)
+ * SECURITY: Applies role-based filtering
+ * - Admin: sees all employee summaries
+ * - Manager/Team Lead: sees department employee summaries
+ * - Employee: sees only own summary
+ */
+export const getAllLeaveUsageSummaries = async (callerUid?: string): Promise<Record<string, LeaveUsageSummary>> => {
+  const [allLeaves, quotaSnap] = await Promise.all([getAllLeaves(callerUid), getDocs(collection(db, 'leaveQuotas'))]);
   const quotasByUid = new Map(quotaSnap.docs.map((d) => [d.id, d.data().quotas as Record<LeaveType, number>]));
 
   const leavesByUid = new Map<string, LeaveRequest[]>();

@@ -79,7 +79,7 @@ const PayrollGeneration: React.FC = () => {
     const loadEmployees = async () => {
       try {
         setLoading(true);
-        const users = await getAllEmployees();
+        const users = await getAllEmployees(firebaseUser?.uid); // SECURITY: Pass callerUid for permission filtering
         const activeUsers = users.filter((u) => u.status === 'active');
         setState((prev) => ({
           ...prev,
