@@ -638,55 +638,88 @@ service cloud.firestore {
 
     // ═══════════════════════════════════════════════════════════════════════
     // SALARIES COLLECTION
+    // Supports all roles: Employees, Team Leads, Managers, Admins
+    // Admin creates/manages salaries; all roles can view their own
     // ═══════════════════════════════════════════════════════════════════════
 
     match /salaries/{document=**} {
+      // READ: Admin can view all salaries, anyone can view their own salary
       allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
         isAdmin(request.auth.uid) ||
         request.auth.uid == resource.data.uid
       );
-      allow update: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
-      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+
+      // WRITE/UPDATE: Admin only can create, update, or delete salaries
+      allow create, update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
     // PAYSLIPS COLLECTION
+    // Admin generates; all staff can view their own payslips
     // ═══════════════════════════════════════════════════════════════════════
 
     match /payslips/{document=**} {
+      // READ: Admin can view all, anyone can view their own
       allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
         isAdmin(request.auth.uid) ||
         request.auth.uid == resource.data.uid
       );
-      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+
+      // WRITE: Admin only
+      allow create, update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // SALARY INCREMENTS COLLECTION
+    // Tracks salary history for all roles (Employee, Team Lead, Manager)
+    // ═══════════════════════════════════════════════════════════════════════
+
     match /salaryIncrements/{document=**} {
+      // READ: Admin can view all, anyone can view their own increment history
       allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
         isAdmin(request.auth.uid) ||
         request.auth.uid == resource.data.uid
       );
-      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+
+      // WRITE: Admin only
+      allow create, update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
     // PROFESSIONAL SALARY SLIPS
+    // Formal salary documentation for all roles (Employee, Team Lead, Manager)
     // ═══════════════════════════════════════════════════════════════════════
 
     match /salarySlips/{document=**} {
+      // READ: Admin can view all, anyone can view their own slips
       allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
         isAdmin(request.auth.uid) ||
         request.auth.uid == resource.data.uid
       );
-      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+
+      // WRITE: Admin only
+      allow create, update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
     }
 
     match /salarySlipVersions/{document=**} {
+      // READ: Admin can view all, anyone can view their own versions
       allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
         isAdmin(request.auth.uid) ||
         request.auth.uid == resource.data.uid
       );
-      allow write: if isAuthenticated() && isApproved(request.auth.uid) && isAdmin(request.auth.uid);
+
+      // WRITE: Admin only
+      allow create, update, delete: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isAdmin(request.auth.uid);
     }
 
     match /payrollCounters/{document=**} {
