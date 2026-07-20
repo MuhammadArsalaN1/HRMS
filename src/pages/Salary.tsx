@@ -142,7 +142,7 @@ const SalaryPage: React.FC = () => {
       try {
         setLoading(true);
         if (isAdmin) {
-          const snapshot = await getDocs(query(collection(db, 'users'), where('role', '==', 'Employee')));
+          const snapshot = await getDocs(query(collection(db, 'users'), where('role', 'in', ['Employee', 'Team Lead', 'Manager'])));
           setEmployees(snapshot.docs.map((d) => d.data() as User));
         } else {
           const [s, slips, inc, sh] = await Promise.all([
