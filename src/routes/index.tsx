@@ -31,6 +31,8 @@ const VerifyPayslip = lazy(() => import('@/pages/VerifyPayslip'));
 const AdminOversight = lazy(() => import('@/pages/AdminOversight'));
 const LeadManagement = lazy(() => import('@/pages/LeadManagement'));
 const PayrollManagement = lazy(() => import('@/pages/PayrollManagement'));
+const ContractSigningPage = lazy(() => import('@/pages/ContractSigningPage'));
+const ContractManagement = lazy(() => import('@/pages/ContractManagement'));
 
 const PageLoader: React.FC = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
@@ -287,6 +289,26 @@ const AppRoutes: React.FC = () => {
             <PermissionGuard requireAdmin>
               <PayrollManagement />
             </PermissionGuard>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Contract Management — List & Create */}
+      <Route
+        path="/contracts"
+        element={
+          <ProtectedRoute>
+            <ContractManagement />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Contract Signing & Approval Workflow */}
+      <Route
+        path="/contracts/:contractId"
+        element={
+          <ProtectedRoute>
+            <ContractSigningPage />
           </ProtectedRoute>
         }
       />

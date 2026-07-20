@@ -940,3 +940,142 @@ export type PayrollAuditAction =
   | 'SalarySlipGenerated'
   | 'SalarySlipDownloaded'
   | 'PayrollSettlement';
+
+// ═══════════════════════════════════════════════════════════════════════
+// CONTRACT MANAGEMENT — Digital Signature & Approval Workflow
+// 3-Step Signing: Employee → Manager/TeamLead → Admin Approval
+// ═══════════════════════════════════════════════════════════════════════
+
+export type ContractType = 'Employee' | 'Vendor' | 'Client' | 'Service';
+export type ContractStatus =
+  | 'Draft'
+  | 'PendingEmployeeSignature'
+  | 'EmployeeSigned'
+  | 'PendingManagerSignature'
+  | 'ManagerSigned'
+  | 'PendingAdminApproval'
+  | 'Approved'
+  | 'Rejected'
+  | 'Active'
+  | 'Expired'
+  | 'Renewed'
+  | 'Terminated';
+
+export type TermCategory = 'Payment' | 'Duration' | 'Termination' | 'Liability' | 'Confidentiality' | 'Other';
+export type SignatureStatus = 'Pending' | 'Signed' | 'Rejected';
+
+export interface Signature {
+  id: string;
+  contractId: string;
+  userId: string;
+  userName: string;
+  userRole: 'Employee' | 'Manager' | 'TeamLead' | 'Admin';
+  userEmail: string;
+  signedAt: string;
+  status: SignatureStatus;
+  signatureData?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  notes?: string;
+}
+
+export interface ContractSignatureStatus {
+  employeeSignatureRequired: boolean;
+  employeeSigned: boolean;
+  employeeSignedAt?: string;
+  managerSignatureRequired: boolean;
+  managerSigned: boolean;
+  managerSignedAt?: string;
+  adminApprovalRequired: boolean;
+  adminApproved: boolean;
+  adminApprovedAt?: string;
+}
+
+export interface ContractAuditLog {
+  id: string;
+  action: 'Created' | 'Viewed' | 'Signed' | 'Rejected' | 'Approved' | 'Modified';
+  actor: {
+    uid: string;
+    name: string;
+    email: string;
+    role: string;
+  };
+  timestamp: string;
+  details?: string;
+  ipAddress?: string;
+}
+
+export interface Contract {
+  id: string;
+  contractType: ContractType;
+  title: string;
+  description?: string;
+  content: string;
+  contentVersion: number;
+  relatedEntity: {
+    type: 'employee' | 'vendor' | 'client';
+    id: string;
+    name: string;
+    email?: string;
+  };
+  startDate: string;
+  endDate: string;
+  status: ContractStatus;
+  signatures: {
+    employee?: Signature;
+    manager?: Signature;
+    admin?: Signature;
+  };
+  signatureStatus: ContractSignatureStatus;
+  value?: number;
+  currency?: string;
+  keyTerms: string[];
+  renewalTerms?: {
+    autoRenew: boolean;
+    renewalPeriod?: number;
+    renewalNotice?: number;
+  };
+  documents: string[];
+  signedPDF?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy?: string;
+  notes?: string;
+  department?: string;
+  auditLog: ContractAuditLog[];
+}
+
+export interface SignatureRequest {
+  id: string;
+  contractId: string;
+  contractTitle: string;
+  requesterUid: string;
+  requesterName: string;
+  signerUid: string;
+  signerName: string;
+  signerEmail: string;
+  signerRole: 'Employee' | 'Manager' | 'TeamLead' | 'Admin';
+  status: 'Pending' | 'Signed' | 'Rejected' | 'Expired';
+  createdAt: string;
+  dueDate: string;
+  signedAt?: string;
+  rejectionReason?: string;
+  reminders: {
+    sent: number;
+    lastSentAt?: string;
+  };
+}
+
+export interface ContractNotification {
+  id: string;
+  contractId: string;
+  userId: string;
+  type: 'SignatureRequired' | 'SignatureReceived' | 'SignatureRejected' | 'ApprovalRequired' | 'ApprovalCompleted' | 'ContractActive';
+  title: string;
+  message: string;
+  status: 'Unread' | 'Read';
+  createdAt: string;
+  readAt?: string;
+  actionLink?: string;
+}

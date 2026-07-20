@@ -999,6 +999,109 @@ service cloud.firestore {
     }
 
     // ═══════════════════════════════════════════════════════════════════════
+    // CONTRACT MANAGEMENT — Digital Signature & Approval Workflow
+    // Workflow: Employee Signs → Manager/TeamLead Signs → Admin Approves
+    // ═══════════════════════════════════════════════════════════════════════
+
+    // CONTRACTS COLLECTION
+    match /contracts/{contractId} {
+      // READ: All parties involved can read
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        isManager(request.auth.uid) ||
+        request.auth.uid == resource.data.createdBy ||
+        request.auth.uid == resource.data.relatedEntity.id
+      );
+
+      // CREATE: Manager or Admin only
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        isManagerOrAbove(request.auth.uid) &&
+        request.resource.data.contractType != null &&
+        request.resource.data.title != null &&
+        request.resource.data.content != null &&
+        request.resource.data.status == 'Draft';
+
+      // UPDATE: Restricted based on status
+      allow update: if isAuthenticated() &&
+        isApproved(request.auth.uid) && (
+        // Admin can update everything
+        (isAdmin(request.auth.uid)) ||
+        // Manager can update if not signed yet
+        (isManagerOrAbove(request.auth.uid) &&
+         resource.data.status in ['Draft', 'PendingEmployeeSignature']) ||
+        // Employee can only sign (add their signature)
+        (request.auth.uid == resource.data.relatedEntity.id &&
+         resource.data.status == 'PendingEmployeeSignature' &&
+         request.resource.data.status in ['EmployeeSigned', 'Draft'])
+      );
+
+      // DELETE: Soft delete only via update
+      allow delete: if false;
+    }
+
+    // SIGNATURES COLLECTION
+    match /signatures/{signatureId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.userId ||
+        request.auth.uid == get(/databases/$(database)/documents/contracts/$(resource.data.contractId)).data.createdBy
+      );
+
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        request.auth.uid == request.resource.data.userId &&
+        request.resource.data.status == 'Signed';
+
+      allow update, delete: if false; // Signatures immutable
+    }
+
+    // SIGNATURE REQUESTS COLLECTION
+    match /signatureRequests/{requestId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.signerUid ||
+        request.auth.uid == resource.data.requesterUid
+      );
+
+      allow create: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        (isManagerOrAbove(request.auth.uid) || isAdmin(request.auth.uid));
+
+      allow update: if isAuthenticated() &&
+        isApproved(request.auth.uid) &&
+        (isAdmin(request.auth.uid) ||
+         (request.auth.uid == resource.data.signerUid &&
+          resource.data.status == 'Pending'));
+
+      allow delete: if false;
+    }
+
+    // CONTRACT NOTIFICATIONS
+    match /contractNotifications/{notificationId} {
+      allow read: if isAuthenticated() &&
+        request.auth.uid == resource.data.userId;
+
+      allow create: if isAuthenticated() && isAdmin(request.auth.uid);
+
+      allow update: if isAuthenticated() &&
+        request.auth.uid == resource.data.userId;
+
+      allow delete: if false;
+    }
+
+    // CONTRACT AUDIT LOGS
+    match /contractAuditLogs/{logId} {
+      allow read: if isAuthenticated() && isApproved(request.auth.uid) && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == resource.data.actor.uid
+      );
+
+      allow create: if isAuthenticated() && isApproved(request.auth.uid);
+      allow update, delete: if false; // Audit logs immutable
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
     // DEFAULT: DENY ALL
     // ═══════════════════════════════════════════════════════════════════════
 
