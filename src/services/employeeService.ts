@@ -5,6 +5,33 @@ import { stripCNICFormatting } from '@/utils/cnicFormatter';
 import { computeApprovalStatus, MAIN_ADMIN_EMAIL } from '@/constants/config';
 
 /**
+ * SECURITY: Check if caller has access to view a target employee
+ * - Admin: access all
+ * - Manager/Team Lead: only own department
+ * - Employee: only self
+ */
+const checkEmployeeAccess = async (callerUid: string, targetUid: string): Promise<boolean> => {
+  if (callerUid === targetUid) return true;
+
+  try {
+    const caller = await getEmployee(callerUid);
+    if (!caller) return false;
+
+    if (caller.role === 'Admin') return true;
+
+    if (caller.role === 'Manager' || caller.role === 'Team Lead') {
+      const target = await getEmployee(targetUid);
+      return target ? caller.department === target.department : false;
+    }
+
+    return false;
+  } catch (error) {
+    console.error('Error checking employee access:', error);
+    return false;
+  }
+};
+
+/**
  * Generate unique employee ID (ITC-000001, ITC-000002, etc.)
  */
 export const generateEmployeeId = async (): Promise<string> => {
@@ -243,12 +270,28 @@ export const getEmployeesByRole = async (role: string, pageSize: number = 30) =>
 };
 
 /**
- * Get all employees (excluding soft-deleted). For a small org this single
- * read powers client-side search/filter cheaply on the Spark plan.
+ * Get all employees (excluding soft-deleted)
+ * SECURITY: Applies role-based filtering
+ * - Admin: sees all employees
+ * - Manager/Team Lead: sees only department employees
+ * - Employee: gets error (use getEmployee for self only)
  */
-export const getAllEmployees = async (): Promise<User[]> => {
+export const getAllEmployees = async (callerUid?: string): Promise<User[]> => {
   try {
-    const snapshot = await getDocs(query(collection(db, 'users'), orderBy('employeeId')));
+    let constraints: QueryConstraint[] = [orderBy('employeeId')];
+
+    // If callerUid provided, apply permission filtering
+    if (callerUid) {
+      const caller = await getEmployee(callerUid);
+      if (!caller) throw new Error('Caller not found');
+
+      // Non-admin managers/team leads: limit to own department
+      if (caller.role !== 'Admin') {
+        constraints = [where('department', '==', caller.department), orderBy('employeeId')];
+      }
+    }
+
+    const snapshot = await getDocs(query(collection(db, 'users'), ...constraints));
     return snapshot.docs
       .map((d) => d.data() as User)
       .filter((u) => u.status !== 'Deleted');

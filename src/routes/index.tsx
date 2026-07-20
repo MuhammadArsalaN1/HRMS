@@ -30,7 +30,6 @@ const TaskManagementHub = lazy(() => import('@/pages/TaskManagementHub'));
 const VerifyPayslip = lazy(() => import('@/pages/VerifyPayslip'));
 const AdminOversight = lazy(() => import('@/pages/AdminOversight'));
 const LeadManagement = lazy(() => import('@/pages/LeadManagement'));
-const DemoUsers = lazy(() => import('@/pages/DemoUsers'));
 const PayrollManagement = lazy(() => import('@/pages/PayrollManagement'));
 
 const PageLoader: React.FC = () => (
@@ -275,18 +274,6 @@ const AppRoutes: React.FC = () => {
           <ProtectedRoute>
             <PermissionGuard requireAdmin>
               <LeadManagement />
-            </PermissionGuard>
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Admin-only: demo data generator (nav links here; route was missing) */}
-      <Route
-        path="/demo-users"
-        element={
-          <ProtectedRoute>
-            <PermissionGuard requireAdmin>
-              <DemoUsers />
             </PermissionGuard>
           </ProtectedRoute>
         }
